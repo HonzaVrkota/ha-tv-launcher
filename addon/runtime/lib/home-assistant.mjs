@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readHouseholdPanel } from './household-panel.mjs';
 import { readDomesticPanel } from './domestic-panel.mjs';
 import { readHaEntityIdentity } from './ha-entity-identity.mjs';
+import { readTvOverview } from './tv-overview.mjs';
 
 export class HomeAssistant {
   constructor({ url, token, fetchImpl = fetch, websocketClass = globalThis.WebSocket, timeoutMs = 12000 }) {
@@ -267,6 +268,8 @@ export async function readDashboard(ha, config, now = new Date()) {
   const missing = Object.values(station).filter(id => id && !byId.has(id)).length;
   const [calendars, household] = await Promise.all([calendarsPending, readHouseholdPanel(ha, config.householdPanel, { states, now })]);
   const domestic = readDomesticPanel(config.domesticPanel, { states, now });
+  const overview = readTvOverview(config.tvOverview, { byId, hrv: config.hrv });
   return { mode: 'live', updatedAt: now.toISOString(), weather, solar, calendars, cameras, mediaPlayers, scenes, home, household, domestic,
+    ...(overview ? { overview } : {}),
     insights: missing ? [{ id: 'missing-weather', title: 'Meteostanice', message: 'Některé nastavené entity nejsou dostupné. Chybějící hodnoty se nezobrazují.', tone: 'info' }] : [] };
 }

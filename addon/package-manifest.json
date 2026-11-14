@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-14T13:31:25.005Z",
+  "generatedAt": "2026-11-14T13:55:16.131Z",
   "privateDataIncluded": false,
   "files": [
     {
       "path": "runtime/server.mjs",
-      "bytes": 66112,
-      "sha256": "10be18c71add55ac32ec264b132de88d5e9a9704cf5dc12fc68a5e11f6e4c14c"
+      "bytes": 66234,
+      "sha256": "566ab5d7dc6af078eb6346562f5e0b37afd08aa6b1e1aab18445df9e9b33f180"
     },
     {
       "path": "runtime/package.json",
@@ -226,7 +226,7 @@
     {
       "path": "runtime/lib/domestic-panel.mjs",
       "bytes": 18017,
-      "sha256": "76afc4078aeae03afaace152443d53a2f1d6a3a40abda691e4b0bb132a5411de"
+      "sha256": "afe0995f16a160916406affb8ba1e8f1cd01f68c7cd704eaed5d7a022516e2b9"
     },
     {
       "path": "runtime/lib/entrance-door.mjs",
@@ -245,8 +245,8 @@
     },
     {
       "path": "runtime/lib/home-assistant.mjs",
-      "bytes": 17853,
-      "sha256": "03d0a7aa8bd9b2473d69bd2b975cc63b109cc0594efb7fa370253f1427a3cb7d"
+      "bytes": 18025,
+      "sha256": "1f223730eac5a5ee2bcebdd03265fa5c0caea037d2bab6edf2b26d23a95c34f5"
     },
     {
       "path": "runtime/lib/home-controls.mjs",
@@ -319,6 +319,11 @@
       "sha256": "5c0005ef20767bb46845f7a73c8b21a8f430d0e5c900f36a9993c609565afbb1"
     },
     {
+      "path": "runtime/lib/tv-overview.mjs",
+      "bytes": 6896,
+      "sha256": "f64544f5ab7184aedeab370259a77695cfd2f0abba6f37dc70881c3d92e8853e"
+    },
+    {
       "path": "runtime/lib/tv-prima-adapter.mjs",
       "bytes": 7018,
       "sha256": "2a7e3e3a07d64b7809bde6cfcf5672bb1a8feb563430e82ef14a41e377125772"
@@ -356,7 +361,7 @@
     {
       "path": "config.yaml",
       "bytes": 925,
-      "sha256": "206dad937b85dc9d8eb42ce1ac8dc0f8ee114bc69b4336cc7ed373a07b38102d"
+      "sha256": "24c3f9c3e96acbd7c506e0b112cd86d323a707f36806b4c87f9e0b8872245293"
     }
   ]
 }

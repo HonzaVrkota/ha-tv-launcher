@@ -24,6 +24,7 @@ import { createHouseTimeline } from './lib/house-timeline.mjs';
 import { createMobilePairing } from './lib/mobile-pairing.mjs';
 import { createHomeControls } from './lib/home-controls.mjs';
 import { createHrvPanel, normalizeHrvConfig } from './lib/hrv-panel.mjs';
+import { normalizeTvOverview } from './lib/tv-overview.mjs';
 import { createPowerUpdates } from './lib/power-updates.mjs';
 import { createEntranceDoor } from './lib/entrance-door.mjs';
 import { createHlsRequest, readHlsPlaylist, pipeHlsMedia, createHlsResources, cancelHlsResponse, HlsProxyError } from './lib/hls-proxy.mjs';
@@ -58,6 +59,7 @@ function normalizeConfig(input = {}) {
   config.householdPanel = normalizeHouseholdPanel(input.householdPanel);
   config.domesticPanel = normalizeDomesticPanel(input.domesticPanel);
   config.hrv = normalizeHrvConfig(input.hrv);
+  config.tvOverview = normalizeTvOverview(input.tvOverview);
   for (const key of ['calendars', 'cameras', 'mediaPlayers', 'scenes', 'lights', 'locks', 'doors']) {
     config.entities[key] = (Array.isArray(config.entities[key]) ? config.entities[key] : []).filter(item => item && ENTITY.test(item.entityId || '')).map(item => ({
       entityId: item.entityId, name: cleanText(item.name || item.entityId, 100),

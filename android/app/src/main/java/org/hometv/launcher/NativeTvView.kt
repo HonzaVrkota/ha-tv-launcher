@@ -57,7 +57,7 @@ class NativeTvView(context: Context) : View(context) {
         set(value) {
             val previous = field
             field = value
-            if (previous != value) { tabPillFrom = previous.ordinal.toFloat(); animatePage(movePill = true) }
+            if (previous != value) { tabPillFrom = tabIndex(previous).toFloat(); animatePage(movePill = true) }
             if (value == Tab.HOME) { focusNetflix() }
             else if (value == Tab.APPS) { selectFirstApp() }
             else selection = "tab:${value.key}"
@@ -173,6 +173,14 @@ class NativeTvView(context: Context) : View(context) {
         return freshValue
     }
     private fun data() = if (live()) dashboard else EMPTY_OBJECT
+    /** Cameras and calendar tabs are hidden once live data shows that none are configured. */
+    fun visibleTabs(): List<Tab> = Tab.values().filter { item ->
+        !live() || when (item) { Tab.CAMERAS -> data().array("cameras").length() > 0; Tab.CALENDAR -> data().array("calendars").length() > 0; else -> true }
+    }
+    private fun tabIndex(item: Tab) = visibleTabs().indexOf(item).coerceAtLeast(0)
+    private fun overview() = data().obj("overview")
+    private fun hasOverview() = live() && data().has("overview")
+    private fun toneColor(tone: String) = when (tone) { "ok" -> Color.rgb(84, 168, 118); "warn" -> Color.rgb(214, 150, 60); "alert" -> Color.rgb(222, 84, 84); else -> muted() }
     private fun dark(): Boolean = when (theme) { "light" -> false; "dark" -> true; else -> data().obj("solar").optString("state") != "above_horizon" }
     private fun ink() = if (dark()) Color.rgb(246, 247, 250) else Color.rgb(36, 40, 47)
     private fun muted() = if (dark()) Color.rgb(173, 180, 194) else Color.rgb(102, 110, 121)
@@ -327,9 +335,9 @@ class NativeTvView(context: Context) : View(context) {
     private fun drawHeader(c: Canvas) {
         icon(c, "home", 34f, 33f, 23f, ink()); text(c, "HA TV Launcher", 68f, 54f, 27f, ink(), 260f, true)
         card(c, RectF(345f, 23f, 996f, 70f), 26f)
-        val pillIndex = tabPillFrom + (tab.ordinal - tabPillFrom) * pageProgress
+        val pillIndex = tabPillFrom + (tabIndex(tab) - tabPillFrom) * pageProgress
         fill(c, RectF(351f + pillIndex * 106f, 27f, 453f + pillIndex * 106f, 66f), if (dark()) Color.rgb(227, 231, 239) else Color.WHITE, 22f)
-        Tab.values().forEachIndexed { index, item ->
+        visibleTabs().forEachIndexed { index, item ->
             val r = RectF(351f + index * 106f, 27f, 453f + index * 106f, 66f)
             target("tab:${item.key}", item.title, r, "header")
             if (selection == "tab:${item.key}") fill(c, r, if (item == tab) Color.argb(38, 100, 126, 157) else Color.argb(48, 163, 185, 214), 22f)
@@ -359,6 +367,7 @@ class NativeTvView(context: Context) : View(context) {
 
     private fun drawHome(c: Canvas) {
         weatherCard(c, RectF(34f, 162f, 498f, 386f))
+        if (hasOverview()) { checksCard(c, RectF(514f, 162f, 956f, 386f)); hrvCard(c, RectF(972f, 162f, 1406f, 386f)); overviewTiles(c); text(c, "Tvoje aplikace", 34f, 512f, 20f, ink(), 600f, true); drawAppRow(c, installed.take(6), 534f); homeStrip(c); return }
         calendarCard(c, RectF(514f, 162f, 956f, 386f))
         val first = data().array("cameras").objects(4).firstOrNull()
         cameraCard(c, first, RectF(972f, 162f, 1406f, 386f), "overview")
@@ -383,6 +392,50 @@ class NativeTvView(context: Context) : View(context) {
         text(c, "Tvoje aplikace", 34f, 512f, 20f, ink(), 600f, true)
         drawAppRow(c, installed.take(6), 534f)
         homeStrip(c)
+    }
+    private fun checksCard(c: Canvas, r: RectF) {
+        card(c, r); icon(c, "shield", r.left + 20f, r.top + 20f, 18f, muted()); text(c, "Kontrola domu", r.left + 48f, r.top + 35f, 14f, ink(), 280f, true)
+        target("household:security", "Kontrola domu", r, "cards"); focus(c, "household:security", r)
+        val checks = overview().array("checks").objects(5)
+        if (checks.isEmpty()) text(c, "Žádné kontroly nejsou nastavené.", r.left + 24f, r.top + 80f, 12f, muted(), r.width() - 48f)
+        checks.forEachIndexed { index, item ->
+            val y = r.top + 70f + index * 31f; val tone = item.string("tone", "muted")
+            icon(c, item.string("icon", "gauge"), r.left + 22f, y - 13f, 16f, if (tone == "muted") muted() else toneColor(tone))
+            text(c, item.string("label"), r.left + 47f, y, 11f, muted(), 150f)
+            text(c, item.string("value", "—"), r.left + 200f, y, 13f, if (tone == "alert") toneColor(tone) else ink(), r.width() - 222f, tone == "alert")
+        }
+    }
+    private fun hrvCard(c: Canvas, r: RectF) {
+        card(c, r); icon(c, "wind", r.left + 20f, r.top + 20f, 18f, muted()); text(c, "Rekuperace", r.left + 48f, r.top + 35f, 14f, ink(), 260f, true)
+        target("webapp:rekuperace", "Rekuperace", r, "cards"); focus(c, "webapp:rekuperace", r)
+        val hrv = overview().obj("hrv")
+        if (hrv.optBoolean("boost")) { paint.textSize = 11f; text(c, "BOOST", r.right - 70f, r.top + 35f, 11f, toneColor("ok"), 60f, true) }
+        paint.shader = null; paint.color = ink(); paint.textSize = 62f; paint.typeface = lightFace
+        c.drawText(reading(hrv.number("power"), " %", 0), r.left + 22f, r.top + 112f, paint)
+        text(c, "cíl " + reading(hrv.number("target"), " %", 0), r.left + 24f, r.top + 136f, 13f, muted(), 200f)
+        val bar = RectF(r.left + 24f, r.top + 150f, r.right - 24f, r.top + 158f); fill(c, bar, if (dark()) Color.argb(40, 255, 255, 255) else Color.argb(60, 0, 0, 0), 4f)
+        hrv.number("power")?.let { fill(c, RectF(bar.left, bar.top, bar.left + bar.width() * (it.coerceIn(0.0, 100.0) / 100.0).toFloat(), bar.bottom), Color.rgb(79, 179, 255), 4f) }
+        val source = hrv.string("source"); val limit = hrv.string("limit")
+        text(c, if (source.isBlank()) "Řídící zdroj neznámý" else "Řídí: $source" + if (limit.isNotBlank() && limit != source) " · strop $limit" else "", r.left + 24f, r.top + 186f, 14f, ink(), r.width() - 48f, true)
+        text(c, "CO₂ max " + reading(hrv.number("co2"), " ppm", 0), r.left + 24f, r.top + 208f, 12f, muted(), r.width() - 48f)
+    }
+    private fun overviewTiles(c: Canvas) {
+        val tiles = overview().array("tiles").objects(5); if (tiles.isEmpty()) return
+        val gap = 16f; val width = (1372f - gap * (tiles.size - 1)) / tiles.size
+        tiles.forEachIndexed { index, item ->
+            val r = RectF(34f + index * (width + gap), 404f, 34f + index * (width + gap) + width, 474f)
+            val action = item.string("action", "household:overview"); val id = "tile:$index:$action"
+            target(id, item.string("label"), r, "quick")
+            val saved = c.save()
+            if (selection == id) { val scale = 1f + .025f * focusProgress; c.scale(scale, scale, r.centerX(), r.centerY()) }
+            card(c, r, 20f); focus(c, id, r, 20f)
+            val tone = item.string("tone", "muted")
+            icon(c, item.string("icon", "gauge"), r.left + 15f, r.top + 24f, 20f, if (tone == "muted") muted() else toneColor(tone))
+            text(c, item.string("label"), r.left + 46f, r.top + 23f, 11f, muted(), width - 56f)
+            text(c, item.string("value", "—"), r.left + 46f, r.top + 47f, 17f, ink(), width - 56f, true)
+            item.string("detail").takeIf { it.isNotBlank() }?.let { text(c, it, r.left + 46f, r.top + 63f, 10f, if (tone == "muted") muted() else toneColor(tone), width - 56f) }
+            c.restoreToCount(saved)
+        }
     }
     private fun weatherCard(c: Canvas, r: RectF) {
         card(c, r); icon(c, "sun", r.left + 20f, r.top + 20f, 18f, muted()); text(c, "Venku právě teď", r.left + 48f, r.top + 35f, 14f, ink(), 260f, true)
@@ -507,12 +560,23 @@ class NativeTvView(context: Context) : View(context) {
     private fun homeStrip(c: Canvas) {
         val r = RectF(34f, 735f, 1406f, 781f); card(c, r, 18f)
         val home = data().obj("home"); val locks = home.array("locks").objects(); val lights = home.array("lights").objects().filter { it.string("role") != "controller-status" }
-        val unlocked = locks.any { it.string("state") == "unlocked" }
-        val lockText = when { locks.isEmpty() || locks.any { it.string("state") !in listOf("locked", "unlocked") } -> "Stav neznámý"; unlocked -> "Odemčeno"; else -> "Zamčeno" }
+        val overviewLock = if (hasOverview()) overview().optJSONObject("lock") else null
+        val unlocked = if (overviewLock != null) overviewLock.string("state") in listOf("unlocked", "open", "opening") else locks.any { it.string("state") == "unlocked" }
+        val lockText = if (overviewLock != null) overviewLock.string("name", "Dveře") + " · " + when (overviewLock.string("state")) { "locked" -> "zamčeno"; "unlocked" -> "ODEMČENO"; "open" -> "OTEVŘENO"; "locking" -> "zamyká se"; "unlocking", "opening" -> "odemyká se"; "jammed" -> "ZASEKNUTO"; else -> "stav neznámý" }
+            else when { locks.isEmpty() || locks.any { it.string("state") !in listOf("locked", "unlocked") } -> "Stav neznámý"; unlocked -> "Odemčeno"; else -> "Zamčeno" }
         val on = lights.filter { it.string("state") == "on" }; val lightText = if (on.isNotEmpty()) "Svítí · " + on.take(2).joinToString(", ") { it.string("area", it.string("name")) } else if (lights.isEmpty() || lights.any { it.string("state") !in listOf("on", "off") }) "Světla · neúplný stav" else "Vybraná světla zhasnutá"
         icon(c, "home", 52f, 749f, 18f, muted()); text(c, "Stav domu", 79f, 766f, 12f, muted(), 115f)
+        val windows = if (hasOverview()) overview().obj("windows") else EMPTY_OBJECT
+        if (windows.optInt("total") > 0) {
+            val open = windows.array("active"); val unknown = windows.array("unknown").length()
+            val names = (0 until min(open.length(), 3)).joinToString(", ") { open.optString(it) }
+            val windowText = when { open.length() > 0 -> "Otevřená okna: ${open.length()} · $names"; unknown > 0 -> "Okna zavřená · $unknown bez spojení"; else -> "Všechna okna zavřená" }
+            icon(c, if (unlocked) "unlock" else "lock", 207f, 749f, 18f, if (unlocked) toneColor("alert") else muted()); text(c, lockText, 235f, 765f, 12f, if (unlocked) toneColor("alert") else ink(), 230f)
+            icon(c, "window", 485f, 749f, 18f, if (open.length() > 0) toneColor("warn") else muted()); text(c, windowText, 513f, 765f, 12f, ink(), 385f)
+        } else {
         icon(c, if (unlocked) "unlock" else "lock", 207f, 749f, 18f, muted()); text(c, lockText, 235f, 765f, 12f, ink(), 155f)
         icon(c, "bulb", 412f, 749f, 18f, if (on.isNotEmpty()) Color.rgb(189, 153, 86) else muted()); text(c, lightText, 440f, 765f, 12f, ink(), 455f)
+        }
         line(c, 913f, 748f, 913f, 768f)
         listOf(Triple("household:security", "Zabezpečení", RectF(924f, 740f, 1099f, 776f)), Triple("kino", "Kino", RectF(1110f, 740f, 1210f, 776f)), Triple("night", "Dobrou noc", RectF(1221f, 740f, 1386f, 776f))).forEach { (id, label, b) ->
             target(id, label, b, "status"); focus(c, id, b, 16f)
@@ -680,7 +744,7 @@ class NativeTvView(context: Context) : View(context) {
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { if (event.repeatCount == 0) activate(selection); return true }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { move(event.keyCode); return true }
-            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> { val values = Tab.values(); val delta = if (event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP) 1 else -1; selectHeaderTab(values[(tab.ordinal + delta + values.size) % values.size]); return true }
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> { val values = visibleTabs(); val delta = if (event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP) 1 else -1; selectHeaderTab(values[(tabIndex(tab) + delta + values.size) % values.size]); return true }
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { if (tab != Tab.HOME) { tab = Tab.HOME; onAction("tab:home"); return true }; return false }
         }
         return false
@@ -738,6 +802,7 @@ class NativeTvView(context: Context) : View(context) {
     private fun select(target: Target) { if (selection == target.action) return; selection = target.action; animateFocus(); updateDescription(); sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED); invalidate(); onAction("focus:${target.action}") }
     private fun activate(action: String) {
         when {
+            action.startsWith("tile:") -> activate(action.substringAfter(':').substringAfter(':'))
             action == "open:calendar" -> { tab = Tab.CALENDAR; onAction("tab:calendar") }
             action == "open:notices" -> onAction("notices")
             action.startsWith("quick:") -> { householdSection = when (action.substringAfter(':')) { "1" -> "rooms"; "3" -> "cleaning"; else -> "overview" }; tab = Tab.HOUSEHOLD; selection = "household:$householdSection"; onAction("tab:household") }
@@ -787,6 +852,7 @@ class NativeTvView(context: Context) : View(context) {
             "compass" -> { c.drawCircle(12f, 12f, 9f, paint); path.moveTo(15f, 6f); path.lineTo(13f, 13f); path.lineTo(6f, 16f); path.lineTo(9f, 9f); path.close(); c.drawPath(path, paint) }
             "gauge" -> { c.drawArc(3f, 4f, 21f, 22f, 150f, 240f, false, paint); c.drawLine(12f, 13f, 17f, 8f, paint); c.drawCircle(12f, 13f, 1.5f, paint) }
             "energy" -> { path.moveTo(14f, 2f); path.lineTo(4f, 14f); path.lineTo(11f, 14f); path.lineTo(10f, 23f); path.lineTo(21f, 10f); path.lineTo(14f, 10f); path.close(); c.drawPath(path, paint) }
+            "window" -> { c.drawRoundRect(4f, 3f, 20f, 21f, 2f, 2f, paint); c.drawLine(12f, 3f, 12f, 21f, paint); c.drawLine(4f, 12f, 20f, 12f, paint) }
             "shield" -> { path.moveTo(12f, 2f); path.lineTo(21f, 6f); path.lineTo(20f, 14f); path.cubicTo(19f, 19f, 15f, 22f, 12f, 23f); path.cubicTo(9f, 22f, 5f, 19f, 4f, 14f); path.lineTo(3f, 6f); path.close(); c.drawPath(path, paint) }
             "bulb" -> { path.moveTo(8f, 16f); path.cubicTo(-1f, 7f, 7f, -2f, 14f, 3f); path.cubicTo(22f, 6f, 21f, 12f, 16f, 16f); path.lineTo(16f, 18f); path.lineTo(8f, 18f); path.close(); c.drawPath(path, paint); c.drawLine(9f, 22f, 15f, 22f, paint) }
             "unlock" -> { c.drawRoundRect(5f, 10f, 19f, 22f, 2f, 2f, paint); c.drawArc(8f, 1f, 16f, 15f, 180f, 145f, false, paint) }
@@ -877,7 +943,7 @@ class NativeTvView(context: Context) : View(context) {
         }
     }
     private fun animatePage(movePill: Boolean = false) {
-        if (!movePill) tabPillFrom = tab.ordinal.toFloat()
+        if (!movePill) tabPillFrom = tabIndex(tab).toFloat()
         pageAnimator?.cancel(); pageProgress = 0f
         pageAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 210; interpolator = DecelerateInterpolator()

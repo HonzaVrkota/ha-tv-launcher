@@ -349,9 +349,9 @@ class MainActivity : Activity() {
         }
         if (event.keyCode in listOf(KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                val tabs = NativeTvView.Tab.entries
+                val tabs = screen.visibleTabs()
                 val offset = if (event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP) 1 else -1
-                screen.tab = tabs[(screen.tab.ordinal + offset + tabs.size) % tabs.size]
+                screen.tab = tabs[(tabs.indexOf(screen.tab).coerceAtLeast(0) + offset + tabs.size) % tabs.size]
                 if (screen.tab == NativeTvView.Tab.HOME) screen.focusNetflix()
                 screen.invalidate()
                 scheduleAuxiliarySync()

@@ -44,7 +44,7 @@ export function normalizeDomesticPanel(raw = {}) {
       entityId: entity(item.entityId, 'climate'), ...metrics, presence: normalizePresence(item.presence), equipment: normalizeEquipment(item.equipment),
       heatingPowerEntityId: entity(item.heatingPowerEntityId, 'sensor'), unit: temperatureUnit(item.unit) };
   }).filter(item => item.areaId || item.entityId || item.heatingPowerEntityId || Object.values(sensors(item, roomSensorKeys)).some(Boolean) || item.presence.length || item.equipment.length), item => item.id)
-    .filter((item, index, all) => !item.entityId || all.findIndex(other => other.entityId === item.entityId) === index).slice(0, 16);
+    .filter((item, index, all) => !item.entityId || all.findIndex(other => other.entityId === item.entityId) === index).slice(0, 18);
   return {
     energy: { ...sensors(raw.energy, ['powerEntityId', 'todayEntityId']), consumers: (Array.isArray(raw.energy?.consumers) ? raw.energy.consumers : [])
       .filter(item => slug(item?.id) && entity(item.entityId, 'sensor')).slice(0, 16).map(item => ({ id: item.id, name: text(item.name, item.id), entityId: item.entityId })) },
