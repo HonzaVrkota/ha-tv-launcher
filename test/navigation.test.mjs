@@ -309,7 +309,7 @@ test('installed applications view shows the entire retained catalog at once with
   h.ui.uiPaging.apps=1;
   const markup=h.ui.renderApplications();
   assert.equal((markup.match(/data-tv-app=/g)||[]).length,retained.length);
-  assert.equal(retained.length,12);
+  assert.equal(retained.length,13);
   assert.doesNotMatch(markup,/data-ui-page="apps"|com\.amazon|com\.unapproved/);
   assert.match(markup,/data-tv-app="com.netflix.ninja"/);
   assert.match(markup,/data-tv-app="flar2.homebutton"/);

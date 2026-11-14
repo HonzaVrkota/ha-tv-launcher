@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-10-26T14:03:33.482Z",
+  "generatedAt": "2026-11-14T13:05:56.518Z",
   "privateDataIncluded": false,
   "files": [
     {
@@ -25,8 +25,8 @@
     },
     {
       "path": "runtime/public/app.js",
-      "bytes": 84528,
-      "sha256": "64884bcf88a81a0cf7510efd13679346cb90495cd63782d7e67f7806e1a1bd9c"
+      "bytes": 84641,
+      "sha256": "b520369ba2558656a9a4ecadc96b759c4e9b7c921a29e6026cc7f29377664a24"
     },
     {
       "path": "runtime/public/apps/relax/app.js",
@@ -260,8 +260,8 @@
     },
     {
       "path": "runtime/lib/native-assistant-service.mjs",
-      "bytes": 13778,
-      "sha256": "49e8a90ce1836f9b7664412da784773bc2116403c9a5926e2bd8654c3e79e9c9"
+      "bytes": 13939,
+      "sha256": "65a30aeb2ea61f1ed8870b734c24ef971f1afeaf0e3a5775c0d0dabb38d898f2"
     },
     {
       "path": "runtime/lib/night-service.mjs",
@@ -336,7 +336,7 @@
     {
       "path": "config.yaml",
       "bytes": 925,
-      "sha256": "c56c4db38170553ee504c527f5bdf413dbf377aa7ca9e0fbe8986d7dce5c4151"
+      "sha256": "d2aeac2bcbd5ec3d93263b955d17458a6ae5253204833852d6ecb5cbfd68c31a"
     }
   ]
 }

@@ -63,6 +63,7 @@ function appsMarkup(items=webApps()){return `<div class="app-grid">${items.map(a
 const tvAppDesign = {
  'com.netflix.ninja':{name:'Netflix',mark:'NETFLIX',style:'netflix'},
  'net.cme.voyo.cz.tvapp':{name:'Oneplay',mark:'oneplay',style:'oneplay'},
+ 'cz.ceskatelevize.ivysilani.tvapp':{name:'iVysílání',mark:'iVysílání',style:'native-media',glyph:'play'},
  'cz.prima.tvapp':{name:'prima+',mark:'prima+',style:'prima'},
  'com.google.android.youtube.tv':{name:'YouTube',mark:'YouTube',style:'youtube'},
  'com.spotify.tv.android':{name:'Spotify',mark:'Spotify',style:'spotify'},

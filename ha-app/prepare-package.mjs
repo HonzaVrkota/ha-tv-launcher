@@ -57,7 +57,8 @@ export async function prepare(destination, { source = REPO } = {}) {
     await writeFile(target, file.data, { mode: 0o600, flag: 'wx' });
   }
   const manifest = { version: 1, generatedAt: new Date().toISOString(), privateDataIncluded: false,
-    files: entries.map(({ to, bytes, sha256 }) => ({ path: to, bytes, sha256 })) };
+    // Manifest paths are POSIX so a package prepared on Windows matches the Linux container.
+    files: entries.map(({ to, bytes, sha256 }) => ({ path: to.split(path.sep).join('/'), bytes, sha256 })) };
   await writeFile(path.join(destination, 'package-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
   return manifest;
 }

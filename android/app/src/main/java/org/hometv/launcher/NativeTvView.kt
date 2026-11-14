@@ -49,7 +49,7 @@ class NativeTvView(context: Context) : View(context) {
     private data class ContentKey(val tab: Tab, val section: String, val calendarPage: Int, val calendarDay: String?, val roomPage: Int, val selection: String, val revision: Long, val localDay: String, val clock: Long, val bitmapRevision: Long, val live: Boolean, val dark: Boolean)
 
     var onAction: (String) -> Unit = {}
-    private var selection = "app:com.netflix.ninja"
+    private var selection = "app:$DEFAULT_FOCUS"
     var selectedAction: String
         get() = selection
         set(value) { selection = value.take(180); pendingHomeFocus = false; updateDescription(); invalidate() }
@@ -158,7 +158,7 @@ class NativeTvView(context: Context) : View(context) {
     fun setScreenSaver(enabled: Boolean) { saver = enabled; if (!enabled && tab == Tab.HOME) focusNetflix(); updateDescription(); invalidate() }
     fun setNotice(title: String, message: String) { noticeTitle = title.take(180); noticeMessage = message.take(500); noticeUntil = now + 8000; invalidate() }
     fun tick(nowMillis: Long = System.currentTimeMillis()) { if (nowMillis / 1000 != now / 1000) { now = nowMillis; invalidate() } }
-    fun focusNetflix() { pendingHomeFocus = true; val app = installed.find { it.id == NETFLIX } ?: installed.firstOrNull(); selection = app?.let { "app:${it.id}" } ?: "tab:home"; if (app != null) pendingHomeFocus = false; updateDescription(); invalidate() }
+    fun focusNetflix() { pendingHomeFocus = true; val app = installed.find { it.id == DEFAULT_FOCUS } ?: installed.firstOrNull(); selection = app?.let { "app:${it.id}" } ?: "tab:home"; if (app != null) pendingHomeFocus = false; updateDescription(); invalidate() }
     fun actionRects(): Map<String, RectF> = targets.associate { it.action to RectF(it.bounds) }
     fun actions(): List<Target> = targets.map { it.copy(bounds = RectF(it.bounds)) }
     fun cameraRects(): Map<String, RectF> = cameraAreas.mapValues { RectF(it.value) }
@@ -891,9 +891,11 @@ class NativeTvView(context: Context) : View(context) {
 
     companion object {
         const val WIDTH = 1440f; const val HEIGHT = 810f; const val NETFLIX = "com.netflix.ninja"
+        /** App focused on the home tab; OnePlay is the household's main TV app. */
+        const val DEFAULT_FOCUS = "net.cme.voyo.cz.tvapp"
         private fun darken(color: Int): Int = Color.rgb((Color.red(color) * .65).toInt(), (Color.green(color) * .65).toInt(), (Color.blue(color) * .65).toInt())
         private val APPS = listOf(
-            App(NETFLIX, "Netflix", "NETFLIX", Color.rgb(79, 14, 27)), App("net.cme.voyo.cz.tvapp", "Oneplay", "oneplay", Color.rgb(88, 42, 115)), App("cz.prima.tvapp", "prima+", "prima+", Color.rgb(42, 94, 85)),
+            App(NETFLIX, "Netflix", "NETFLIX", Color.rgb(79, 14, 27)), App("net.cme.voyo.cz.tvapp", "Oneplay", "oneplay", Color.rgb(88, 42, 115)), App("cz.ceskatelevize.ivysilani.tvapp", "iVysílání", "iVysílání", Color.rgb(36, 72, 140)),App("cz.prima.tvapp", "prima+", "prima+", Color.rgb(42, 94, 85)),
             App("com.google.android.youtube.tv", "YouTube", "YouTube", Color.rgb(153, 44, 48)), App("com.spotify.tv.android", "Spotify", "Spotify", Color.rgb(47, 99, 75)), App("org.videolan.vlc", "VLC", "VLC", Color.rgb(152, 100, 42)),
             App("com.google.android.youtube.tvmusic", "YouTube Music", "Music", Color.rgb(141, 50, 61)), App("com.google.android.youtube.tvkids", "YouTube Kids", "Kids", Color.rgb(150, 58, 69)), App("com.tcl.ui_mediaCenter", "Centrum médií", "Média", Color.rgb(83, 80, 112)),
             App("com.tcl.browser", "Prohlížeč", "Web", Color.rgb(53, 99, 121)), App("com.tcl.gallery", "Galerie", "Fotky", Color.rgb(78, 109, 88)), App("flar2.homebutton", "Button Mapper", "Ovladač", Color.rgb(92, 102, 121))
