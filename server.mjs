@@ -23,6 +23,7 @@ import { createClientSettings } from './lib/client-settings.mjs';
 import { createHouseTimeline } from './lib/house-timeline.mjs';
 import { createMobilePairing } from './lib/mobile-pairing.mjs';
 import { createHomeControls } from './lib/home-controls.mjs';
+import { createHrvPanel, normalizeHrvConfig } from './lib/hrv-panel.mjs';
 import { createPowerUpdates } from './lib/power-updates.mjs';
 import { createEntranceDoor } from './lib/entrance-door.mjs';
 import { createHlsRequest, readHlsPlaylist, pipeHlsMedia, createHlsResources, cancelHlsResponse, HlsProxyError } from './lib/hls-proxy.mjs';
@@ -41,7 +42,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=u
 const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
 const PHOTO_UPLOAD_LIMIT = 12 * 1024 * 1024;
 const VACUUM_MAP_LIMIT = 8 * 1024 * 1024;
-const BUILTIN_APPS = new Set(['relax', 'rodinne-kvizy']);
+const BUILTIN_APPS = new Set(['relax', 'rodinne-kvizy', 'rekuperace']);
 const MEDIA_TYPES = { video: 'video/mp4', audio: 'audio/mpeg', image: 'image/jpeg', hls: 'application/vnd.apple.mpegurl' };
 const MEDIA_MIME = new Set(['video/mp4', 'video/webm', 'video/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/wav',
   'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/vnd.apple.mpegurl', 'application/x-mpegurl']);
@@ -56,6 +57,7 @@ function normalizeConfig(input = {}) {
   const config = { ...DEFAULTS, ...input, entities: { ...DEFAULTS.entities, ...(input.entities || {}) }, photos: { ...DEFAULTS.photos, ...(input.photos || {}) } };
   config.householdPanel = normalizeHouseholdPanel(input.householdPanel);
   config.domesticPanel = normalizeDomesticPanel(input.domesticPanel);
+  config.hrv = normalizeHrvConfig(input.hrv);
   for (const key of ['calendars', 'cameras', 'mediaPlayers', 'scenes', 'lights', 'locks', 'doors']) {
     config.entities[key] = (Array.isArray(config.entities[key]) ? config.entities[key] : []).filter(item => item && ENTITY.test(item.entityId || '')).map(item => ({
       entityId: item.entityId, name: cleanText(item.name || item.entityId, 100),
@@ -229,7 +231,9 @@ export async function createBridge(options = {}) {
   const cookieSecure = [env.TV_PUBLIC_ORIGIN, config.publicOrigin].filter(Boolean).some(origin => origin.startsWith('https://'));
   let dashboardCache;
   let dashboardPending;
-  const publicApps = config.apps.map(({ localDirectory, ...app }) => app);
+  const hrvPanel = createHrvPanel({ ha, config: config.hrv, enabled: !readOnlyPreview && mode === 'live' });
+  const publicApps = [...config.apps.map(({ localDirectory, ...app }) => app),
+    ...(hrvPanel.available() && !config.apps.some(app => app.id === 'rekuperace') ? [hrvPanel.app()] : [])];
   const controlEnabled = !readOnlyPreview && env.TV_CONTROL_ENABLED === '1' && Boolean(env.TV_ADB_SERIAL && env.ADB_PATH);
   const tvControl = controlEnabled ? options.tvControl || new TvControl({ adbPath: env.ADB_PATH, serial: env.TV_ADB_SERIAL }) : null;
   const legacyAssistant = controlEnabled && env.CODEX_PATH ? createAssistantService({
@@ -547,6 +551,15 @@ export async function createBridge(options = {}) {
         const result = await homeControls.execute(await readJsonBody(req, 1024));
         dashboardCache = null;
         return sendJson(res, 200, result);
+      }
+      if (req.method === 'GET' && pathname === '/api/hrv') {
+        requireAuth(req);
+        if (url.search) throw new HttpError(400, 'Stav rekuperace nepřijímá parametry.');
+        return sendJson(res, 200, await hrvPanel.status());
+      }
+      if (req.method === 'POST' && pathname === '/api/hrv/boost') {
+        requireAuth(req); requireOrigin(req);
+        return sendJson(res, 200, await hrvPanel.boost(await readJsonBody(req, 256)));
       }
       if (req.method === 'GET' && pathname === '/api/door/status') {
         requireAuth(req);

@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-14T13:05:56.518Z",
+  "generatedAt": "2026-11-14T13:31:25.005Z",
   "privateDataIncluded": false,
   "files": [
     {
       "path": "runtime/server.mjs",
-      "bytes": 65299,
-      "sha256": "779d141b99087e5e48dc7cda163d5e5c004386b424343833ba8fc76873956228"
+      "bytes": 66112,
+      "sha256": "10be18c71add55ac32ec264b132de88d5e9a9704cf5dc12fc68a5e11f6e4c14c"
     },
     {
       "path": "runtime/package.json",
@@ -27,6 +27,21 @@
       "path": "runtime/public/app.js",
       "bytes": 84641,
       "sha256": "b520369ba2558656a9a4ecadc96b759c4e9b7c921a29e6026cc7f29377664a24"
+    },
+    {
+      "path": "runtime/public/apps/rekuperace/app.js",
+      "bytes": 6954,
+      "sha256": "8934f9570e128c673dcd496628214cc10461852cb38f960a07d29469ce251920"
+    },
+    {
+      "path": "runtime/public/apps/rekuperace/index.html",
+      "bytes": 2340,
+      "sha256": "4f7923d8f9fae1442596895a91ce40bad8fccefbc2c5c83d4f4e7e217c6a6ee7"
+    },
+    {
+      "path": "runtime/public/apps/rekuperace/style.css",
+      "bytes": 3960,
+      "sha256": "52084244a88add2a8ef3605b9f61d6413ca47dbbac0e7292cffed2014f7a616d"
     },
     {
       "path": "runtime/public/apps/relax/app.js",
@@ -254,6 +269,11 @@
       "sha256": "0470ac6b3ec5bf759d8e0169280cacde408809c9dc188384093987075621f343"
     },
     {
+      "path": "runtime/lib/hrv-panel.mjs",
+      "bytes": 7584,
+      "sha256": "dc99c6cccfff6b4a5f92fdf7abed59f1007552e07a33f6ac0e7258ff173ff349"
+    },
+    {
       "path": "runtime/lib/mobile-pairing.mjs",
       "bytes": 2162,
       "sha256": "f1003f2dcacfd5cc57c6611ba2b860dc0696e45d522192a1fc0650a5f8dc19ed"
@@ -336,7 +356,7 @@
     {
       "path": "config.yaml",
       "bytes": 925,
-      "sha256": "d2aeac2bcbd5ec3d93263b955d17458a6ae5253204833852d6ecb5cbfd68c31a"
+      "sha256": "206dad937b85dc9d8eb42ce1ac8dc0f8ee114bc69b4336cc7ed373a07b38102d"
     }
   ]
 }

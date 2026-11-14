@@ -37,6 +37,8 @@ class NativeWebAppActivity : Activity() {
         super.onCreate(state)
         val target = Uri.parse(intent.getStringExtra("url") ?: "")
         if (!allowed(target)) { finish(); return }
+        // Panels built for the remote handle arrow keys themselves; MENU still toggles the cursor.
+        mouse = !target.path.orEmpty().startsWith("/apps/rekuperace/")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -59,9 +61,11 @@ class NativeWebAppActivity : Activity() {
         }
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         cursor = Cursor()
+        cursor.visibility = if (mouse) View.VISIBLE else View.GONE
         root.addView(cursor, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         web.loadUrl(target.toString())
+        if (!mouse) web.requestFocus()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
