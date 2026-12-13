@@ -52,6 +52,8 @@ class MainActivity : Activity() {
     private lateinit var dialogs: NativeDialogController
     private lateinit var googleMap: NativeGoogleMapController
     private lateinit var notices: NativeNoticeCard
+    private lateinit var spotify: SpotifyNowPlaying
+    private lateinit var festive: NativeFestiveOverlay
     private var resumed = false
     private var endpointReady = false
     private var dashboardConnected = false
@@ -137,6 +139,7 @@ class MainActivity : Activity() {
             // The native video has its own render thread. Do not keep repainting
             // the obscured weather dashboard beneath its SurfaceView.
             if (!media.isOpen() && !cameras.isOpen()) screen.tick()
+            updateFestive()
             val saverDelay = preferences.getInt("saverMinutes", 5).coerceIn(0, 120) * 60000L
             if (saverDelay > 0 && !saver && !media.isOpen() && !cameras.isOpen() && !googleMap.isOpen() && !dialogs.isOpen() && assistantDialog == null && formDialog == null && SystemClock.uptimeMillis() - lastInteraction > saverDelay) startSaver()
             if (saver && SystemClock.uptimeMillis() - photoAt > preferences.getInt("photoIntervalSeconds", 30).coerceIn(10, 3600) * 1000L) nextPhoto()
@@ -155,6 +158,8 @@ class MainActivity : Activity() {
         screen = NativeTvView(this)
         screen.isSoundEffectsEnabled = false
         root.addView(screen, FrameLayout.LayoutParams(-1, -1))
+        festive = NativeFestiveOverlay(this).apply { visibility = View.GONE }
+        root.addView(festive, FrameLayout.LayoutParams(-1, -1)) // Added before video/camera views, which cover it.
         setContentView(root)
         audio = NativeAudio(this)
         input = TvAssistantInput(this, { resumed }, { text ->
@@ -181,6 +186,8 @@ class MainActivity : Activity() {
             onBackground = { value -> preferences.edit().putString("background", value).apply(); applyAppearance(); if (value == "photos") nextPhoto(); saveSettings(JSONObject().put("background", value)) },
             soundEnabled = { preferences.getBoolean("sounds", true) },
             onSoundEnabled = { value -> preferences.edit().putBoolean("sounds", value).apply(); if (!value) audio.invalidate(); saveSettings(JSONObject().put("navigationSounds", value)) },
+            christmas = { preferences.getString("christmas", "auto") ?: "auto" },
+            onChristmas = { value -> preferences.edit().putString("christmas", value).apply(); updateFestive() },
             onSaver = { startSaver() }, onPair = { showPair() }, isDark = { darkAppearance() },
             controls = { bootstrap.optJSONObject("controls") ?: JSONObject() },
             homeState = { dashboard.optJSONObject("home") ?: JSONObject() },
@@ -189,6 +196,7 @@ class MainActivity : Activity() {
         googleMap = NativeGoogleMapController(this, { darkAppearance() }) {
             if (resumed && !isDestroyed) { screen.requestFocus(); scheduleAuxiliarySync() }
         }
+        spotify = SpotifyNowPlaying(this) { state -> screen.setNowPlaying(state) }
         screen.onAction = { action -> handleAction(action); scheduleAuxiliarySync() }
         screen.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scheduleAuxiliarySync() }
         screen.viewTreeObserver.addOnDrawListener {
@@ -225,6 +233,8 @@ class MainActivity : Activity() {
         resumed = true; generation++; loading = false; imageBusy = false
         lastInteraction = SystemClock.uptimeMillis()
         audio.resume()
+        spotify.start()
+        updateFestive()
         TvOverlayService.activityVisible(this)
         TvOverlayService.foregroundNotice = { title, message, camera ->
             if (resumed) showNotice(title, message, camera)
@@ -274,6 +284,8 @@ class MainActivity : Activity() {
         formDialog?.dismiss(); formDialog = null
         transientNotice?.let { root.removeView(it) }; transientNotice = null
         audio.pause()
+        spotify.stop()
+        festive.setRunning(false)
         data.cancelPending(); images.cancelPending(); commands.cancelPending(); cameraRequests.cancelPending()
         loading = false; imageBusy = false; assistantBusy = false
         super.onPause()
@@ -386,7 +398,21 @@ class MainActivity : Activity() {
         preferences.edit().putBoolean("resolvedDark", darkAppearance()).apply()
         screen.setTheme(preferences.getString("theme", "auto") ?: "auto")
         screen.setBackground(preferences.getString("background", "weather") ?: "weather")
+        updateFestive()
         scheduleAuxiliarySync()
+    }
+
+    /** Local-only setting; snow stops while the launcher is hidden or video covers it. */
+    private fun updateFestive() {
+        val today = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Prague"))
+        val on = NativeChristmasPolicy.active(preferences.getString("christmas", "auto"), today.get(java.util.Calendar.MONTH) + 1, today.get(java.util.Calendar.DAY_OF_MONTH))
+        screen.setFestive(on)
+        festive.dark = darkAppearance()
+        val snowing = on && resumed && (!::media.isInitialized || !media.isOpen() && !cameras.isOpen())
+        festive.setRunning(snowing)
+        // Cache the dashboard as one texture while snow redraws above it; otherwise every snow frame replays the whole dashboard.
+        val layer = if (snowing) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
+        if (screen.layerType != layer) screen.setLayerType(layer, null)
     }
 
     private fun bind() {
@@ -520,11 +546,16 @@ class MainActivity : Activity() {
                 if (intent == null) toast("Aplikace není dostupná.")
                 else runCatching { startActivity(intent) }.onFailure { toast("Aplikaci se nepodařilo otevřít.") }
             }
+            action == "spotify:open" -> handleAction("app:${SpotifyNowPlaying.PACKAGE}")
+            action == "spotify:prev" -> spotify.previous()
+            action == "spotify:toggle" -> spotify.toggle()
+            action == "spotify:next" -> spotify.next()
             action == "appearance" -> dialogs.showSettings()
             action == "settings" -> dialogs.showSettings()
             action == "notices" -> dialogs.showNotices()
             action == "assistant" -> input.showChoice()
             action == "photos" -> startSaver()
+            action == "android-settings" -> openSettings()
             action == "night" -> dialogs.showNightPlan()
             action == "kino" -> dialogs.showKino()
             action == "map:google" -> googleMap.openExpanded()

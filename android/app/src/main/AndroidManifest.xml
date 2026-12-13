@@ -41,6 +41,26 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled local household notifications and doorbell camera overlays while watching other TV apps. Uses only the paired household server, no microphone or recording." />
         </service>
+        <!-- Allowed once via ADB; only used to read Spotify's media session for the home widget. -->
+        <service
+            android:name=".SpotifyListener"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <!-- Enabled once via ADB; remaps remote buttons that Google TV's disabled home used to own. -->
+        <service
+            android:name=".RemoteKeyService"
+            android:exported="true"
+            android:label="HA TV ovladač"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/remote_keys" />
+        </service>
         <activity
             android:name=".NativeWebAppActivity"
             android:exported="false"

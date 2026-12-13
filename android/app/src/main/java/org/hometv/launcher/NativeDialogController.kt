@@ -48,6 +48,8 @@ class NativeDialogController(
     private val onBackground: (String) -> Unit = {},
     private val soundEnabled: () -> Boolean = { true },
     private val onSoundEnabled: (Boolean) -> Unit = {},
+    private val christmas: () -> String = { "auto" },
+    private val onChristmas: (String) -> Unit = {},
     private val onSaver: (() -> Unit)? = null,
     private val onPair: (() -> Unit)? = null,
     private val isDark: () -> Boolean = { true },
@@ -141,6 +143,17 @@ class NativeDialogController(
                 targets["sound"] = sound
                 soundRow.addView(sound, LinearLayout.LayoutParams(unit(116), unit(38)))
                 page.addView(soundRow, LinearLayout.LayoutParams(-1, unit(58)).apply { topMargin = unit(20) })
+                val festiveRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(unit(16), unit(9), unit(10), unit(9)); tag = "settings-sound-row" }
+                festiveRow.addView(settingsText("Vánoční vzhled", 14f, false), LinearLayout.LayoutParams(0, -2, 1f))
+                val labels = mapOf("auto" to "1. 12. – 6. 1.", "on" to "Zapnuto", "off" to "Vypnuto")
+                val mode = christmas().takeIf { it in labels } ?: "auto"
+                val festive = settingsButton(labels.getValue(mode), SettingControl("christmas", mode)) {
+                    if (current(p)) { onChristmas(when (mode) { "auto" -> "on"; "on" -> "off"; else -> "auto" }); renderSettingsPage(p, page, "christmas") }
+                }
+                festive.contentDescription = "Vánoční vzhled, " + mapOf("auto" to "automaticky od 1. prosince do 6. ledna", "on" to "zapnutý", "off" to "vypnutý").getValue(mode)
+                targets["christmas"] = festive
+                festiveRow.addView(festive, LinearLayout.LayoutParams(unit(150), unit(38)))
+                page.addView(festiveRow, LinearLayout.LayoutParams(-1, unit(58)).apply { topMargin = unit(10) })
             }
             "saver" -> {
                 heading("Fotografie a spořič")
@@ -772,11 +785,12 @@ class NativeDialogController(
             "theme" -> appearance() == control.key
             "background" -> (background().takeIf { it in listOf("weather", "plain", "photos") } ?: "weather") == control.key
             "sound" -> soundEnabled()
+            "christmas" -> control.key != "off"
             else -> false
         }
         view.isSelected = selected
         view.setTextColor(ink())
-        val radius = if (control.kind in listOf("segment", "sound", "close")) 24f else 17f
+        val radius = if (control.kind in listOf("segment", "sound", "christmas", "close")) 24f else 17f
         val border = if (isDark()) Color.argb(38, 255, 255, 255) else Color.argb(95, 174, 185, 200)
         val idle = if (control.kind == "segment") Color.TRANSPARENT else if (isDark()) Color.argb(13, 255, 255, 255) else Color.argb(75, 255, 255, 255)
         view.background = StateListDrawable().apply {

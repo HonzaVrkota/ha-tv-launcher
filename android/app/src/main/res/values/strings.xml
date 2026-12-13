@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">HA TV Launcher</string>
+    <string name="remote_keys_description">Přemapování tlačítek ovladače: Nastavení otevře nastavení televize, Live TV spustí OnePlay, Prime Video spustí iVysílání, YouTube Music spustí Spotify.</string>
 </resources>

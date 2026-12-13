@@ -45,8 +45,8 @@ class NativeTvView(context: Context) : View(context) {
     private data class RoomDisplay(val id: String, val name: String, val heating: Boolean?, val activity: String, val temperature: String, val temperatureAvailable: Boolean, val target: String, val co2: String, val humidity: String, val pm25: String)
     private data class GradientKey(val left: Float, val top: Float, val right: Float, val bottom: Float, val dark: Boolean)
     private data class WeatherSource(val condition: String, val rain: Double?, val rainUnit: String, val solarState: String, val elevation: Double?, val azimuth: Double?)
-    private data class BackgroundKey(val mode: String, val photo: Boolean, val photoRevision: Long, val weather: WeatherSource, val live: Boolean, val dark: Boolean)
-    private data class ContentKey(val tab: Tab, val section: String, val calendarPage: Int, val calendarDay: String?, val roomPage: Int, val selection: String, val revision: Long, val localDay: String, val clock: Long, val bitmapRevision: Long, val live: Boolean, val dark: Boolean)
+    private data class BackgroundKey(val mode: String, val photo: Boolean, val photoRevision: Long, val weather: WeatherSource, val live: Boolean, val dark: Boolean, val festive: Boolean)
+    private data class ContentKey(val tab: Tab, val section: String, val calendarPage: Int, val calendarDay: String?, val roomPage: Int, val selection: String, val revision: Long, val localDay: String, val clock: Long, val bitmapRevision: Long, val live: Boolean, val dark: Boolean, val festive: Boolean)
 
     var onAction: (String) -> Unit = {}
     private var selection = "app:$DEFAULT_FOCUS"
@@ -85,6 +85,8 @@ class NativeTvView(context: Context) : View(context) {
     private var noticeTitle = ""
     private var noticeMessage = ""
     private var noticeUntil = 0L
+    private var nowPlaying: SpotifyNowPlaying.State? = null
+    private var festive = false
     private val cameraImages = LinkedHashMap<String, Bitmap>()
     private val appIcons = LinkedHashMap<String, Bitmap>()
     private val appIconBackgrounds = HashMap<String, Int>()
@@ -139,6 +141,7 @@ class NativeTvView(context: Context) : View(context) {
         updateDescription(); invalidate()
     }
     fun setTheme(mode: String) { theme = if (mode in listOf("light", "dark", "auto")) mode else "auto"; invalidate() }
+    fun setFestive(value: Boolean) { if (festive != value) { festive = value; invalidate() } }
     fun setBackground(mode: String) { backgroundMode = if (mode in listOf("weather", "plain", "photos")) mode else "weather"; invalidate() }
     fun setConnectionStatus(connected: Boolean, message: String) { this.connected = connected; connectionMessage = message.take(180); updateDescription(); invalidate() }
     fun setCameraBitmap(id: String, bitmap: Bitmap?) {
@@ -154,6 +157,7 @@ class NativeTvView(context: Context) : View(context) {
     }
     fun setProfileBitmap(bitmap: Bitmap?) { profile = bitmap; invalidate() }
     fun setPhotoBitmap(bitmap: Bitmap?) { photo = bitmap; photoRevision++; invalidate() }
+    fun setNowPlaying(state: SpotifyNowPlaying.State?) { if (state == nowPlaying) return; nowPlaying = state; if (state == null && selection.startsWith("spotify:")) focusNetflix(); invalidate() }
     fun setVacuumBitmap(bitmap: Bitmap?) { vacuumMap = bitmap; vacuumRevision++; invalidate() }
     fun setScreenSaver(enabled: Boolean) { saver = enabled; if (!enabled && tab == Tab.HOME) focusNetflix(); updateDescription(); invalidate() }
     fun setNotice(title: String, message: String) { noticeTitle = title.take(180); noticeMessage = message.take(500); noticeUntil = now + 8000; invalidate() }
@@ -198,8 +202,8 @@ class NativeTvView(context: Context) : View(context) {
         val saved = canvas.save(); canvas.translate(offsetX, offsetY); canvas.scale(drawScale, drawScale)
         targets.clear(); cameraAreas.clear()
         if (Build.VERSION.SDK_INT >= 29 && canvas.isHardwareAccelerated && displayLists != null) {
-            val photoActive = (backgroundMode == "photos" || saver) && photo?.isRecycled == false
-            val key = BackgroundKey(backgroundMode, photoActive, if (photoActive) photoRevision else 0L, weatherSource, live(), dark())
+            val photoActive = photoActive()
+            val key = BackgroundKey(backgroundMode, photoActive, if (photoActive) photoRevision else 0L, weatherSource, live(), dark(), festive)
             displayLists.background(canvas, key, geometry) { drawBackground(it) }
         } else drawBackground(canvas)
         if (saver) drawSaver(canvas) else {
@@ -212,7 +216,7 @@ class NativeTvView(context: Context) : View(context) {
                 val revision = when { tab == Tab.CALENDAR -> calendarRevision; householdSection == "rooms" -> roomRevision; else -> bindRevision }
                 val key = ContentKey(tab, householdSection, calendarPage, calendarDay, roomPage, selection, revision, localDay,
                     if (tab == Tab.HOUSEHOLD && householdSection == "cleaning") now / 1000 else 0L,
-                    if (tab == Tab.HOUSEHOLD && householdSection == "cleaning") vacuumRevision else 0L, live(), dark())
+                    if (tab == Tab.HOUSEHOLD && householdSection == "cleaning") vacuumRevision else 0L, live(), dark(), festive)
                 val headerCount = targets.size
                 val recordedTargets = displayLists.content(canvas, key, pageProgress, geometry) { recorded ->
                     drawPage(recorded)
@@ -236,11 +240,49 @@ class NativeTvView(context: Context) : View(context) {
         canvas.restoreToCount(saved)
     }
 
+    /** The Christmas saver shows the winter landscape, so photos stay out of it. */
+    private fun photoActive() = (backgroundMode == "photos" || saver && !festive) && photo?.isRecycled == false
     private fun drawBackground(canvas: Canvas) {
-        if ((backgroundMode == "photos" || saver) && photo?.isRecycled == false) {
+        if (photoActive()) {
             image(canvas, photo, RectF(0f, 0f, WIDTH, HEIGHT), 0f)
             fill(canvas, RectF(0f, 0f, WIDTH, HEIGHT), Color.argb(if (dark()) 105 else 48, 15, 22, 31), 0f)
-        } else if (backgroundMode == "weather") weatherPainter.draw(canvas, WIDTH, HEIGHT, data(), dark(), now)
+        } else if (festive) drawFestiveBackground(canvas)
+        else if (backgroundMode == "weather") weatherPainter.draw(canvas, WIDTH, HEIGHT, data(), dark(), now)
+    }
+    /** Winter landscape: night with stars and moonlit snow in the dark theme, a snowy day in the light one. */
+    private fun drawFestiveBackground(c: Canvas) {
+        val dark = dark()
+        paint.shader = LinearGradient(0f, 0f, 0f, HEIGHT, if (dark) intArrayOf(Color.rgb(12, 19, 44), Color.rgb(31, 43, 86), Color.rgb(64, 72, 122)) else intArrayOf(Color.rgb(160, 190, 222), Color.rgb(201, 219, 238), Color.rgb(232, 239, 247)), null, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, WIDTH, HEIGHT, paint); paint.shader = null
+        if (dark) {
+            val stars = kotlin.random.Random(12)
+            repeat(110) { paint.color = Color.argb(70 + stars.nextInt(170), 255, 250, 235); c.drawCircle(stars.nextFloat() * WIDTH, stars.nextFloat() * 480f, .6f + stars.nextFloat() * 1.3f, paint) }
+            paint.color = Color.argb(28, 255, 244, 214); c.drawCircle(1180f, 120f, 70f, paint)
+            paint.color = Color.rgb(250, 244, 222); c.drawCircle(1180f, 120f, 30f, paint)
+        }
+        val hills = listOf(Triple(560f, 0.0f, if (dark) intArrayOf(Color.rgb(150, 166, 206), Color.rgb(98, 112, 160)) else intArrayOf(Color.rgb(236, 243, 251), Color.rgb(205, 220, 238))),
+            Triple(650f, 2.1f, if (dark) intArrayOf(Color.rgb(212, 222, 244), Color.rgb(140, 156, 198)) else intArrayOf(Color.rgb(252, 254, 255), Color.rgb(222, 233, 246))))
+        val trees = kotlin.random.Random(7)
+        hills.forEachIndexed { layer, (base, phase, colors) ->
+            fun crest(x: Float) = base + 38f * kotlin.math.sin(x / 260f + phase) + 18f * kotlin.math.sin(x / 97f + phase * 2f)
+            path.reset(); path.moveTo(0f, HEIGHT); var x = 0f
+            while (x <= WIDTH) { path.lineTo(x, crest(x)); x += 12f }
+            path.lineTo(WIDTH, HEIGHT); path.close()
+            paint.shader = LinearGradient(0f, base - 60f, 0f, HEIGHT, colors[0], colors[1], Shader.TileMode.CLAMP); c.drawPath(path, paint); paint.shader = null
+            val treeColor = if (dark) Color.rgb(16 + layer * 6, 38 + layer * 8, 46 + layer * 4) else Color.rgb(54 - layer * 14, 98 - layer * 18, 80 - layer * 14)
+            repeat(if (layer == 0) 16 else 10) {
+                val tx = trees.nextFloat() * WIDTH; val size = (if (layer == 0) 34f else 58f) * (.75f + trees.nextFloat() * .5f)
+                pine(c, tx, crest(tx) + 6f, size, treeColor, if (dark) Color.rgb(222, 230, 246) else Color.WHITE)
+            }
+        }
+    }
+    private fun pine(c: Canvas, x: Float, ground: Float, size: Float, color: Int, snow: Int) {
+        paint.color = Color.rgb(60, 44, 34); c.drawRect(x - size * .06f, ground - size * .18f, x + size * .06f, ground, paint)
+        for (tier in 0 until 3) {
+            val bottom = ground - size * (.15f + tier * .27f); val half = size * (.42f - tier * .1f); val top = bottom - size * .45f
+            path.reset(); path.moveTo(x, top); path.lineTo(x + half, bottom); path.lineTo(x - half, bottom); path.close(); paint.color = color; c.drawPath(path, paint)
+            path.reset(); path.moveTo(x, top); path.lineTo(x + half * .38f, top + size * .17f); path.lineTo(x - half * .38f, top + size * .17f); path.close(); paint.color = snow; c.drawPath(path, paint)
+        }
     }
     private fun drawPage(canvas: Canvas) {
         when (tab) {
@@ -343,9 +385,9 @@ class NativeTvView(context: Context) : View(context) {
             if (selection == "tab:${item.key}") fill(c, r, if (item == tab) Color.argb(38, 100, 126, 157) else Color.argb(48, 163, 185, 214), 22f)
             centered(c, item.title, r.centerX(), 52f, 15f, if (item == tab) Color.rgb(35, 42, 55) else ink())
         }
-        listOf("appearance" to "sun", "notices" to "bell", "assistant" to "spark", "photos" to "photo", "settings" to "profile").forEachIndexed { index, item ->
-            val x = 1113f + index * 57f; val r = RectF(x, 25f, x + 42f, 67f)
-            target(item.first, mapOf("appearance" to "Vzhled a pozadí", "notices" to "Oznámení", "assistant" to "Asistent", "photos" to "Fotografie a spořič", "settings" to "Nastavení")[item.first] ?: item.first, r, "header")
+        listOf("appearance" to "sun", "notices" to "bell", "assistant" to "spark", "photos" to "photo", "android-settings" to "gear", "settings" to "profile").forEachIndexed { index, item ->
+            val x = 1056f + index * 57f; val r = RectF(x, 25f, x + 42f, 67f)
+            target(item.first, mapOf("appearance" to "Vzhled a pozadí", "notices" to "Oznámení", "assistant" to "Asistent", "photos" to "Fotografie a spořič", "android-settings" to "Nastavení televize", "settings" to "Nastavení")[item.first] ?: item.first, r, "header")
             focus(c, item.first, r, 22f)
             if (item.first == "settings" && profile?.isRecycled == false) image(c, profile, r, 22f)
             else icon(c, item.second, x + 9f, 35f, 24f, ink())
@@ -353,12 +395,15 @@ class NativeTvView(context: Context) : View(context) {
     }
     private fun drawGreeting(c: Canvas) {
         val hour = calendar(now).get(Calendar.HOUR_OF_DAY)
-        val greeting = when { hour < 5 -> "Dobrou noc"; hour < 11 -> "Dobré ráno"; hour < 18 -> "Dobrý den"; else -> "Dobrý večer" }
+        val today = calendar(now); val month = today.get(Calendar.MONTH) + 1; val day = today.get(Calendar.DAY_OF_MONTH)
+        val daily = when { hour < 5 -> "Dobrou noc"; hour < 11 -> "Dobré ráno"; hour < 18 -> "Dobrý den"; else -> "Dobrý večer" }
+        val greeting = if (festive) NativeChristmasPolicy.greeting(month, day, daily) else daily
+        val season = if (festive) NativeChristmasPolicy.note(month, day) else ""
         text(c, "$greeting.", 34f, 106f, 31f, ink(), 930f)
         val household = data().obj("household"); val nameday = household.obj("nameday")
         val names = nameday.array("names").strings().joinToString(", ")
         val birthdays = household.array("birthdaysToday").objects().map { it.string("summary") }.filter { it.isNotBlank() }.joinToString(", ")
-        val detail = format(now, "EEEE d. MMMM") + (if (nameday.optBoolean("available") && names.isNotBlank()) "   ·   Svátek má $names" else "") + (if (birthdays.isNotBlank()) "   ·   $birthdays" else "")
+        val detail = format(now, "EEEE d. MMMM") + (if (nameday.optBoolean("available") && names.isNotBlank()) "   ·   Svátek má $names" else "") + (if (birthdays.isNotBlank()) "   ·   $birthdays" else "") + (if (season.isNotBlank()) "   ·   $season" else "")
         text(c, detail, 34f, 137f, 13f, muted(), 1030f)
         text(c, format(now, "HH:mm:ss"), 1120f, 128f, 26f, ink(), 145f)
         fill(c, RectF(1269f, 107f, 1406f, 134f), if (dark()) Color.argb(40, 220, 230, 248) else Color.argb(120, 255, 255, 255), 16f)
@@ -367,7 +412,7 @@ class NativeTvView(context: Context) : View(context) {
 
     private fun drawHome(c: Canvas) {
         weatherCard(c, RectF(34f, 162f, 498f, 386f))
-        if (hasOverview()) { checksCard(c, RectF(514f, 162f, 956f, 386f)); hrvCard(c, RectF(972f, 162f, 1406f, 386f)); overviewTiles(c); text(c, "Tvoje aplikace", 34f, 512f, 20f, ink(), 600f, true); drawAppRow(c, installed.take(6), 534f); homeStrip(c); return }
+        if (hasOverview()) { checksCard(c, RectF(514f, 162f, 956f, 386f)); hrvCard(c, RectF(972f, 162f, 1406f, 386f)); overviewTiles(c); text(c, "Tvoje aplikace", 34f, 512f, 20f, ink(), 600f, true); homeApps(c); homeStrip(c); return }
         calendarCard(c, RectF(514f, 162f, 956f, 386f))
         val first = data().array("cameras").objects(4).firstOrNull()
         cameraCard(c, first, RectF(972f, 162f, 1406f, 386f), "overview")
@@ -390,9 +435,36 @@ class NativeTvView(context: Context) : View(context) {
             c.restoreToCount(saved)
         }
         text(c, "Tvoje aplikace", 34f, 512f, 20f, ink(), 600f, true)
-        drawAppRow(c, installed.take(6), 534f)
+        homeApps(c)
         homeStrip(c)
     }
+    /** While Spotify plays, its card takes the last two app slots of the home row. */
+    private fun homeApps(c: Canvas) {
+        val playing = nowPlaying ?: return drawAppRow(c, installed.take(6), 534f)
+        drawAppRow(c, installed.filter { it.id != SpotifyNowPlaying.PACKAGE }.take(4), 534f) // the card already opens Spotify
+        spotifyCard(c, playing, RectF(962f, 534f, 1406f, 671f))
+    }
+    private fun spotifyCard(c: Canvas, s: SpotifyNowPlaying.State, r: RectF) {
+        val green = Color.rgb(68, 220, 130)
+        card(c, r, 20f); target("spotify:open", "Spotify · ${s.title}", RectF(r.left, r.top, r.left + 137f, r.bottom), "apps")
+        val art = RectF(r.left + 12f, r.top + 12f, r.left + 125f, r.top + 125f)
+        if (selection == "spotify:open") { val halo = RectF(art); halo.inset(-5f, -5f); fill(c, halo, if (dark()) Color.argb(64, 220, 231, 248) else Color.argb(155, 255, 255, 255), 18f) }
+        fill(c, art, Color.rgb(16, 35, 27), 14f)
+        if (s.art?.isRecycled == false) image(c, s.art, art, 14f) else icon(c, "music", art.centerX() - 22f, art.centerY() - 22f, 44f, green)
+        val x = r.left + 141f; val w = r.right - 16f - x
+        text(c, "SPOTIFY", x, r.top + 26f, 10f, green, w, true)
+        text(c, s.title, x, r.top + 49f, 17f, ink(), w, true)
+        text(c, s.artist, x, r.top + 69f, 12f, muted(), w)
+        val bar = RectF(x, r.top + 80f, x + w, r.top + 84f); fill(c, bar, if (dark()) Color.argb(40, 255, 255, 255) else Color.argb(60, 0, 0, 0), 2f)
+        if (s.durationMs > 0) fill(c, RectF(bar.left, bar.top, bar.left + bar.width() * (s.position().toFloat() / s.durationMs).coerceIn(0f, 1f), bar.bottom), green, 2f)
+        listOf(Triple("spotify:prev", "prev", "Předchozí"), Triple("spotify:toggle", if (s.playing) "pause" else "play", if (s.playing) "Pozastavit" else "Přehrát"), Triple("spotify:next", "next", "Další")).forEachIndexed { index, (action, glyph, label) ->
+            val b = RectF(x + index * 62f, r.top + 92f, x + index * 62f + 52f, r.top + 126f)
+            target(action, label, b, "apps"); fill(c, b, glass(), 17f); focus(c, action, b, 17f)
+            icon(c, glyph, b.centerX() - 9f, b.centerY() - 9f, 18f, ink())
+        }
+        text(c, clock(s.position()) + (if (s.durationMs > 0) " / " + clock(s.durationMs) else ""), x + 196f, r.top + 114f, 11f, muted(), w - 196f)
+    }
+    private fun clock(ms: Long): String { val total = ms / 1000; return "${total / 60}:${(total % 60).toString().padStart(2, '0')}" }
     private fun checksCard(c: Canvas, r: RectF) {
         card(c, r); icon(c, "shield", r.left + 20f, r.top + 20f, 18f, muted()); text(c, "Kontrola domu", r.left + 48f, r.top + 35f, 14f, ink(), 280f, true)
         target("household:security", "Kontrola domu", r, "cards"); focus(c, "household:security", r)
@@ -490,7 +562,7 @@ class NativeTvView(context: Context) : View(context) {
             val selected = selection == action; val art = RectF(x, top, x + 212f, top + 99f)
             if (selected) { art.inset(-(4f + 4f * focusProgress), -(4f + 4f * focusProgress)); val halo = RectF(art); halo.inset(-7f, -7f); fill(c, halo, if (dark()) Color.argb(64, 220, 231, 248) else Color.argb(155, 255, 255, 255), 27f) }
             drawBrandTile(c, app, art)
-            if (selected) fill(c, art, Color.argb(16, 255, 255, 255), 20f)
+            if (selected) { fill(c, art, Color.argb(16, 255, 255, 255), 20f); if (festive) warmOutline(c, art, 20f) }
         }
     }
     private fun iconEdgeColor(bitmap: Bitmap): Int {
@@ -715,6 +787,11 @@ class NativeTvView(context: Context) : View(context) {
     }
 
     private fun drawSaver(c: Canvas) {
+        if (festive) {
+            centered(c, format(now, "HH:mm"), 720f, 330f, 150f, ink())
+            nowPlaying?.let { centered(c, it.title.take(60), 720f, 405f, 30f, ink(), true); centered(c, it.artist.take(80), 720f, 447f, 21f, muted()) }
+            return
+        }
         text(c, "HA TV Launcher", 60f, 65f, 27f, ink(), 600f, true)
         if (profile?.isRecycled == false) image(c, profile, RectF(60f, 90f, 125f, 155f), 33f)
         centered(c, format(now, "HH:mm"), 720f, 405f, 136f, ink()); centered(c, format(now, "EEEE d. MMMM yyyy"), 720f, 463f, 26f, ink())
@@ -817,7 +894,12 @@ class NativeTvView(context: Context) : View(context) {
 
     private fun target(action: String, label: String, r: RectF, row: String) { if (targets.none { it.action == action }) targets.add(Target(action, label.take(180), RectF(r), row)) }
     private fun card(c: Canvas, r: RectF, radius: Float = 24f) { fill(c, r, glass(), radius); paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.35f; paint.color = Color.WHITE; val dark = dark(); val key = GradientKey(r.left, r.top, r.right, r.bottom, dark); paint.shader = cardGradients.getOrPut(key) { LinearGradient(r.left, r.top, r.right, r.bottom, Color.argb(if (dark) 52 else 218, 255, 255, 255), Color.argb(if (dark) 17 else 98, 255, 255, 255), Shader.TileMode.CLAMP) }; c.drawRoundRect(r, radius, radius, paint); paint.shader = null; paint.style = Paint.Style.FILL }
-    private fun focus(c: Canvas, action: String, r: RectF, radius: Float = 24f) { if (selection == action) fill(c, r, if (dark()) Color.argb((32 + 22 * focusProgress).toInt(), 213, 226, 249) else Color.argb((95 + 55 * focusProgress).toInt(), 255, 255, 255), radius) }
+    private fun focus(c: Canvas, action: String, r: RectF, radius: Float = 24f) {
+        if (selection != action) return
+        fill(c, r, if (dark()) Color.argb((32 + 22 * focusProgress).toInt(), 213, 226, 249) else Color.argb((95 + 55 * focusProgress).toInt(), 255, 255, 255), radius)
+        if (festive) warmOutline(c, r, radius)
+    }
+    private fun warmOutline(c: Canvas, r: RectF, radius: Float) { paint.shader = null; paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.6f; paint.color = Color.argb((140 + 115 * focusProgress).toInt(), 232, 180, 82); c.drawRoundRect(r, radius, radius, paint); paint.style = Paint.Style.FILL }
     private fun button(c: Canvas, action: String, label: String, r: RectF, row: String, active: Boolean = false) { target(action, label, r, row); fill(c, r, if (active) if (dark()) Color.argb(95, 220, 230, 244) else Color.argb(205, 255, 255, 255) else glass(), 24f); focus(c, action, r, 24f); centered(c, label, r.centerX(), r.centerY() + 5f, 14f, ink()) }
     private fun smallCard(c: Canvas, action: String, title: String, subtitle: String, r: RectF, row: String) { card(c, r); target(action, title, r, row); focus(c, action, r); badge(c, when (action) { "open:notices" -> "bell"; "night" -> "moon"; "open:calendar" -> "calendar"; else -> "play" }, r.right - 55f, r.top + 16f, Color.rgb(129, 150, 178)); text(c, title, r.left + 22f, r.top + 35f, 19f, ink(), r.width() - 90f, true); text(c, subtitle, r.left + 22f, r.top + 69f, 13f, muted(), r.width() - 44f) }
     private fun readingBlock(c: Canvas, label: String, value: String, x: Float, y: Float, width: Float) { text(c, label, x, y, 13f, muted(), width); text(c, value, x, y + 45f, 28f, ink(), width) }
@@ -837,6 +919,7 @@ class NativeTvView(context: Context) : View(context) {
     private fun icon(c: Canvas, name: String, x: Float, y: Float, size: Float, color: Int) {
         val saved = c.save(); c.translate(x, y); c.scale(size / 24f, size / 24f); paint.shader = null; paint.color = color; paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.6f; paint.strokeCap = Paint.Cap.ROUND; paint.strokeJoin = Paint.Join.ROUND; path.reset()
         when (name) {
+            "gear" -> { c.drawCircle(12f, 12f, 3.2f, paint); c.drawCircle(12f, 12f, 7f, paint); repeat(8) { val save = c.save(); c.rotate(it * 45f, 12f, 12f); c.drawLine(12f, 2.5f, 12f, 5f, paint); c.restoreToCount(save) } }
             "sun" -> { c.drawCircle(12f, 12f, 4f, paint); repeat(8) { val save = c.save(); c.rotate(it * 45f, 12f, 12f); c.drawLine(12f, 2f, 12f, 4f, paint); c.restoreToCount(save) } }
             "moon" -> { path.moveTo(17f, 3f); path.cubicTo(6f, 1f, 1f, 14f, 9f, 20f); path.cubicTo(16f, 25f, 23f, 20f, 22f, 15f); path.cubicTo(14f, 18f, 10f, 9f, 17f, 3f); c.drawPath(path, paint) }
             "home" -> { path.moveTo(3f, 10f); path.lineTo(12f, 3f); path.lineTo(21f, 10f); path.lineTo(21f, 21f); path.lineTo(15f, 21f); path.lineTo(15f, 14f); path.lineTo(9f, 14f); path.lineTo(9f, 21f); path.lineTo(3f, 21f); path.close(); c.drawPath(path, paint) }
@@ -860,6 +943,10 @@ class NativeTvView(context: Context) : View(context) {
             "lock" -> { c.drawRoundRect(5f, 10f, 19f, 22f, 2f, 2f, paint); c.drawArc(8f, 1f, 16f, 15f, 180f, 180f, false, paint) }
             "chevron" -> { path.moveTo(9f, 5f); path.lineTo(16f, 12f); path.lineTo(9f, 19f); c.drawPath(path, paint) }
             "play" -> { path.moveTo(7f, 3f); path.lineTo(21f, 12f); path.lineTo(7f, 21f); path.close(); c.drawPath(path, paint) }
+            "pause" -> { c.drawLine(8f, 4f, 8f, 20f, paint); c.drawLine(16f, 4f, 16f, 20f, paint) }
+            "prev" -> { c.drawLine(5f, 4f, 5f, 20f, paint); path.moveTo(19f, 4f); path.lineTo(8f, 12f); path.lineTo(19f, 20f); path.close(); c.drawPath(path, paint) }
+            "next" -> { c.drawLine(19f, 4f, 19f, 20f, paint); path.moveTo(5f, 4f); path.lineTo(16f, 12f); path.lineTo(5f, 20f); path.close(); c.drawPath(path, paint) }
+            "music" -> { c.drawCircle(7f, 18f, 3f, paint); c.drawCircle(18f, 16f, 3f, paint); path.moveTo(10f, 18f); path.lineTo(10f, 4f); path.lineTo(21f, 2f); path.lineTo(21f, 16f); c.drawPath(path, paint); c.drawLine(10f, 8f, 21f, 6f, paint) }
             "washer" -> { c.drawRoundRect(2f, 2f, 22f, 23f, 3f, 3f, paint); c.drawLine(2f, 7f, 22f, 7f, paint); c.drawCircle(12f, 15f, 6f, paint) }
             "thermometer" -> { path.moveTo(9f, 14f); path.lineTo(9f, 5f); path.cubicTo(9f, 1f, 15f, 1f, 15f, 5f); path.lineTo(15f, 14f); path.cubicTo(22f, 20f, 13f, 26f, 8f, 21f); path.cubicTo(5f, 19f, 6f, 16f, 9f, 14f); c.drawPath(path, paint); c.drawLine(12f, 8f, 12f, 18f, paint); c.drawLine(18f, 5f, 21f, 5f, paint); c.drawLine(18f, 9f, 20f, 9f, paint) }
             "robot" -> { c.drawCircle(12f, 13f, 9f, paint); c.drawRoundRect(7f, 6f, 17f, 11f, 2f, 2f, paint); c.drawLine(8f, 18f, 16f, 18f, paint); c.drawCircle(16f, 14f, .8f, paint) }
@@ -961,10 +1048,11 @@ class NativeTvView(context: Context) : View(context) {
         const val DEFAULT_FOCUS = "net.cme.voyo.cz.tvapp"
         private fun darken(color: Int): Int = Color.rgb((Color.red(color) * .65).toInt(), (Color.green(color) * .65).toInt(), (Color.blue(color) * .65).toInt())
         private val APPS = listOf(
-            App(NETFLIX, "Netflix", "NETFLIX", Color.rgb(79, 14, 27)), App("net.cme.voyo.cz.tvapp", "Oneplay", "oneplay", Color.rgb(88, 42, 115)), App("cz.ceskatelevize.ivysilani.tvapp", "iVysílání", "iVysílání", Color.rgb(36, 72, 140)),App("cz.prima.tvapp", "prima+", "prima+", Color.rgb(42, 94, 85)),
-            App("com.google.android.youtube.tv", "YouTube", "YouTube", Color.rgb(153, 44, 48)), App("com.spotify.tv.android", "Spotify", "Spotify", Color.rgb(47, 99, 75)), App("org.videolan.vlc", "VLC", "VLC", Color.rgb(152, 100, 42)),
-            App("com.google.android.youtube.tvmusic", "YouTube Music", "Music", Color.rgb(141, 50, 61)), App("com.google.android.youtube.tvkids", "YouTube Kids", "Kids", Color.rgb(150, 58, 69)), App("com.tcl.ui_mediaCenter", "Centrum médií", "Média", Color.rgb(83, 80, 112)),
-            App("com.tcl.browser", "Prohlížeč", "Web", Color.rgb(53, 99, 121)), App("com.tcl.gallery", "Galerie", "Fotky", Color.rgb(78, 109, 88)), App("flar2.homebutton", "Button Mapper", "Ovladač", Color.rgb(92, 102, 121))
+            // Home row order: the first four are the family's picks.
+            App("net.cme.voyo.cz.tvapp", "Oneplay", "oneplay", Color.rgb(88, 42, 115)), App("com.spotify.tv.android", "Spotify", "Spotify", Color.rgb(47, 99, 75)), App("com.google.android.youtube.tv", "YouTube", "YouTube", Color.rgb(153, 44, 48)), App("cz.ceskatelevize.ivysilani.tvapp", "iVysílání", "iVysílání", Color.rgb(36, 72, 140)),
+            App(NETFLIX, "Netflix", "NETFLIX", Color.rgb(79, 14, 27)), App("cz.prima.tvapp", "prima+", "prima+", Color.rgb(42, 94, 85)), App("org.videolan.vlc", "VLC", "VLC", Color.rgb(152, 100, 42)), App("com.google.android.youtube.tvmusic", "YouTube Music", "Music", Color.rgb(141, 50, 61)),
+            App("com.google.android.youtube.tvkids", "YouTube Kids", "Kids", Color.rgb(150, 58, 69)), App("com.tcl.ui_mediaCenter", "Centrum médií", "Média", Color.rgb(83, 80, 112)), App("com.tcl.browser", "Prohlížeč", "Web", Color.rgb(53, 99, 121)), App("com.tcl.gallery", "Galerie", "Fotky", Color.rgb(78, 109, 88)),
+            App("flar2.homebutton", "Button Mapper", "Ovladač", Color.rgb(92, 102, 121))
         )
     }
 }
