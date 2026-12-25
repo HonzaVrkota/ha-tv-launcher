@@ -20,6 +20,7 @@ import { createNotificationRetries } from './lib/notification-retries.mjs';
 import { normalizeDomesticPanel } from './lib/domestic-panel.mjs';
 import { createCameraSnapshots } from './lib/camera-snapshots.mjs';
 import { createClientSettings } from './lib/client-settings.mjs';
+import { createPhotoCaptions, validPhotoCaption } from './lib/photo-captions.mjs';
 import { createHouseTimeline } from './lib/house-timeline.mjs';
 import { createMobilePairing } from './lib/mobile-pairing.mjs';
 import { createHomeControls } from './lib/home-controls.mjs';
@@ -213,6 +214,7 @@ export async function createBridge(options = {}) {
   const stateDirectory = !readOnlyPreview && env.TV_SESSION_STORE ? path.dirname(env.TV_SESSION_STORE) : null;
   const clientSettings = await createClientSettings({ storePath: options.clientSettingsStorePath ?? (stateDirectory ? path.join(stateDirectory, 'client-settings.json') : undefined),
     now: options.settingsNow || Date.now, photoIntervalSeconds: config.photos.intervalSeconds });
+  const photoCaptions = await createPhotoCaptions({ storePath: options.photoCaptionsStorePath ?? (stateDirectory ? path.join(stateDirectory, 'photo-captions.json') : undefined) });
   const timeline = await createHouseTimeline({ storePath: options.timelineStorePath ?? (stateDirectory ? path.join(stateDirectory, 'house-timeline.json') : undefined), now: options.timelineNow || options.notificationNow || Date.now });
   const mobilePairing = createMobilePairing({ isPaired: session => sessions.has(session), now: options.mobilePairingNow || Date.now, reservedCode: code });
   const homeControls = createHomeControls({ ha, config, enabled: !readOnlyPreview && mode === 'live' });
@@ -733,7 +735,24 @@ export async function createBridge(options = {}) {
         // Demo never exposes private family photographs even if a directory exists.
         if (mode === 'demo') return sendJson(res, 200, []);
         requireAuth(req);
-        return sendJson(res, 200, (await photoFiles()).map(file => ({ id: file.id, url: `/api/photos/${file.id}/file` })));
+        return sendJson(res, 200, (await photoFiles()).map(file => {
+          const caption = photoCaptions.get(file.id);
+          return { id: file.id, url: `/api/photos/${file.id}/file`, ...(caption ? { caption } : {}) };
+        }));
+      }
+      const photoEdit = /^\/api\/photos\/([a-f0-9]{24})$/.exec(pathname);
+      if (photoEdit && ['PUT', 'DELETE'].includes(req.method)) {
+        requireAuth(req); requireOrigin(req);
+        if (mode !== 'live') throw new HttpError(503, 'Fotografie lze upravovat až po propojení domácího mostu.');
+        const id = photoEdit[1];
+        const body = req.method === 'PUT' ? await readJsonBody(req, 2048) : null;
+        if (body && (Object.keys(body).length !== 1 || !validPhotoCaption(body.caption))) throw new HttpError(400, 'Popisek smí mít nejvýše 120 znaků na jednom řádku.');
+        const photo = (await photoFiles()).find(item => item.id === id);
+        if (!photo) throw new HttpError(404, 'Fotografie nenalezena.');
+        if (!body) await unlink(photo.file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+        const caption = body ? body.caption.trim() : '';
+        await photoCaptions.set(id, caption);
+        return sendJson(res, 200, { ok: true, caption });
       }
       const photoMatch = /^\/api\/photos\/([a-f0-9]{24})\/file$/.exec(pathname);
       if (photoMatch && ['GET', 'HEAD'].includes(req.method)) {

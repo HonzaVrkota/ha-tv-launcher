@@ -142,7 +142,7 @@ class MainActivity : Activity() {
             updateFestive()
             val saverDelay = preferences.getInt("saverMinutes", 5).coerceIn(0, 120) * 60000L
             if (saverDelay > 0 && !saver && !media.isOpen() && !cameras.isOpen() && !googleMap.isOpen() && !dialogs.isOpen() && assistantDialog == null && formDialog == null && SystemClock.uptimeMillis() - lastInteraction > saverDelay) startSaver()
-            if (saver && SystemClock.uptimeMillis() - photoAt > preferences.getInt("photoIntervalSeconds", 30).coerceIn(10, 3600) * 1000L) nextPhoto()
+            if (saver && SystemClock.uptimeMillis() - photoAt > (if (screen.festive) 8 else preferences.getInt("photoIntervalSeconds", 30).coerceIn(10, 3600)) * 1000L) nextPhoto()
             if (endpointReady) TvOverlayService.startIfAuthorized(this@MainActivity)
             scheduleAuxiliarySync()
             ui.postDelayed(this, 1000 - (System.currentTimeMillis() % 1000))
@@ -580,11 +580,12 @@ class MainActivity : Activity() {
     }
     private fun nextPhoto() {
         photoAt = SystemClock.uptimeMillis()
-        if (photoList.length() == 0) return
-        val id = photoList.optJSONObject(photoIndex++ % photoList.length())?.optString("id").orEmpty()
+        if (photoList.length() == 0) { screen.setPhotoBitmap(null); return } // The last photo may have been deleted from the phone.
+        val item = photoList.optJSONObject(photoIndex++ % photoList.length()) ?: return
+        val id = item.optString("id")
         if (!id.matches(Regex("[a-f0-9]{24}"))) return
         val epoch = generation
-        images.photo(id) { result -> result.onSuccess { decode(it, epoch, 1920) { bitmap -> screen.setPhotoBitmap(bitmap) } } }
+        images.photo(id) { result -> result.onSuccess { decode(it, epoch, 1920) { bitmap -> screen.setPhotoBitmap(bitmap, item.optString("caption")) } } }
     }
 
     private fun sendAssistant(text: String): Boolean {

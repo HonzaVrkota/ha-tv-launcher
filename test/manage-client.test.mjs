@@ -94,6 +94,7 @@ async function domFixture() {
     async emit(type, target = this) { await this.listeners.get(type)?.({ target, preventDefault() {} }); }
     replaceChildren(...children) { this.children = children; }
     append(...children) { this.children.push(...children); }
+    remove() { this.removed = true; }
     removeAttribute(name) { delete this[name]; }
     focus() { this.focused = true; }
   }
@@ -144,4 +145,24 @@ test('read-only preview disables preference and photo writes and explains the ho
   const screen = initializeManage(dom.document, api); t.after(() => screen.destroy()); await screen.ready;
   assert.equal(dom.elements.get('photo-files').disabled, true); assert.equal(dom.elements.get('navigation-sounds').disabled, true);
   assert.match(dom.elements.get('settings-warning').textContent, /jen náhled/); await dom.form.emit('submit'); assert.equal(writes, 0);
+});
+
+test('gallery shows every photo, saves its caption and deletes only after confirmation', async t => {
+  const dom = await domFixture(), calls = [], id = 'a'.repeat(24), photo = { id, url: `/api/photos/${id}/file`, caption: 'Vánoce' };
+  const api = { bootstrap: async () => ({ authenticated: true, mode: 'live', clientSettings: { version: 1, settings: SETTINGS, persistent: true } }),
+    photos: async () => [photo, { id: 'bad', url: 'https://evil.invalid/x.jpg' }],
+    saveCaption: async (...args) => { calls.push(['caption', ...args]); }, deletePhoto: async (...args) => { calls.push(['delete', ...args]); } };
+  const original = globalThis.confirm; let answer = false; globalThis.confirm = () => answer; t.after(() => { globalThis.confirm = original; });
+  const screen = initializeManage(dom.document, api); t.after(() => screen.destroy()); await screen.ready;
+  const cards = dom.elements.get('photo-gallery').children; assert.equal(cards.length, 1);
+  const [image, input, remove] = cards[0].children; assert.equal(image.src, photo.url); assert.equal(input.value, 'Vánoce');
+  input.value = ' Děda '; await input.emit('change'); await remove.emit('click'); assert.deepEqual(calls, [['caption', id, 'Děda']]);
+  answer = true; await remove.emit('click'); assert.deepEqual(calls.at(-1), ['delete', id]); assert.equal(cards[0].removed, true);
+  assert.match(dom.elements.get('photo-count').textContent, /0 fotografií/);
+});
+
+test('photo edits use only opaque library ids', async () => {
+  const f = fixture(), id = 'a'.repeat(24); await f.api.saveCaption(id, 'Děda'); await f.api.deletePhoto(id);
+  assert.deepEqual(f.calls.map(call => [call.path, call.method]), [[`/api/photos/${id}`, 'PUT'], [`/api/photos/${id}`, 'DELETE']]);
+  assert.throws(() => f.api.deletePhoto('../settings'), ManageError);
 });

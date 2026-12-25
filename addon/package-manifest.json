@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-14T13:55:16.131Z",
+  "generatedAt": "2026-12-25T09:50:05.312Z",
   "privateDataIncluded": false,
   "files": [
     {
       "path": "runtime/server.mjs",
-      "bytes": 66234,
-      "sha256": "566ab5d7dc6af078eb6346562f5e0b37afd08aa6b1e1aab18445df9e9b33f180"
+      "bytes": 67630,
+      "sha256": "b95840c030ec6134dd98be7b5d6baee8bfa8633dfab075f8af1d8ce08a5408ee"
     },
     {
       "path": "runtime/package.json",
@@ -130,18 +130,18 @@
     },
     {
       "path": "runtime/public/manage.css",
-      "bytes": 10834,
-      "sha256": "249167894cb134e2bb14e360cd7b1b7b629dbc6a6053b93b3d92e80781bfad03"
+      "bytes": 10862,
+      "sha256": "94d931e06fb69a338095e17cc69fc9a6ec07727dd7611c1b5f1f8546989e5c5e"
     },
     {
       "path": "runtime/public/manage.html",
-      "bytes": 8393,
-      "sha256": "65460a64cf5a02e4f6e77ecee806898dfba12900da57bc735bf737fd94f6cd2d"
+      "bytes": 8010,
+      "sha256": "c73569ea471ad9aee44c0b7b1d87a2a9b2b082d8bad159a9582f0940fe916fdd"
     },
     {
       "path": "runtime/public/manage.js",
-      "bytes": 16933,
-      "sha256": "ac633c1d2f9f1a9c852a7d3ece09ffab7a05de2d285fad36c2f038623d654bfe"
+      "bytes": 18067,
+      "sha256": "d8f147f5a21bab1366a1946c99332a424ea6f0b12b45e5ed5526fcb6fb31dcdb"
     },
     {
       "path": "runtime/public/navigation-sound.js",
@@ -299,6 +299,11 @@
       "sha256": "4daeb6aa7c6af7e4b056882a814fdc13036b5d6fff766e1542c891ad8bba4ccb"
     },
     {
+      "path": "runtime/lib/photo-captions.mjs",
+      "bytes": 1322,
+      "sha256": "511c809b3d31fcebead0ecd925dc38f7684fcf8a5da802ac09dba52b8332b002"
+    },
+    {
       "path": "runtime/lib/power-updates.mjs",
       "bytes": 3038,
       "sha256": "666b84dfd78eb897848be52e6e3942343b7916eeff91e395d37a144f332c22cc"
@@ -361,7 +366,7 @@
     {
       "path": "config.yaml",
       "bytes": 925,
-      "sha256": "24c3f9c3e96acbd7c506e0b112cd86d323a707f36806b4c87f9e0b8872245293"
+      "sha256": "b11fa001d2773813e2fb1ecd640f7ab2107f9649e27c3cb699ee4a4da3b93c86"
     }
   ]
 }

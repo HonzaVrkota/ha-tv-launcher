@@ -81,12 +81,13 @@ class NativeTvView(context: Context) : View(context) {
     private var roomPage = 0
     private var profile: Bitmap? = null
     private var photo: Bitmap? = null
+    private var photoCaption = ""
     private var vacuumMap: Bitmap? = null
     private var noticeTitle = ""
     private var noticeMessage = ""
     private var noticeUntil = 0L
     private var nowPlaying: SpotifyNowPlaying.State? = null
-    private var festive = false
+    var festive = false; private set
     private val cameraImages = LinkedHashMap<String, Bitmap>()
     private val appIcons = LinkedHashMap<String, Bitmap>()
     private val appIconBackgrounds = HashMap<String, Int>()
@@ -97,7 +98,6 @@ class NativeTvView(context: Context) : View(context) {
     private val mediumFace = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private val lightFace = Typeface.create("sans-serif-light", Typeface.NORMAL)
     private val brandFace = Typeface.create("sans-serif", Typeface.BOLD)
-    private val netflixFace = Typeface.create("sans-serif-black", Typeface.NORMAL)
     private val path = Path()
     private val weatherPainter = NativeWeatherPainter()
     private val locale = Locale("cs", "CZ")
@@ -156,7 +156,7 @@ class NativeTvView(context: Context) : View(context) {
         invalidate()
     }
     fun setProfileBitmap(bitmap: Bitmap?) { profile = bitmap; invalidate() }
-    fun setPhotoBitmap(bitmap: Bitmap?) { photo = bitmap; photoRevision++; invalidate() }
+    fun setPhotoBitmap(bitmap: Bitmap?, caption: String = "") { photo = bitmap; photoCaption = caption.take(120); photoRevision++; invalidate() }
     fun setNowPlaying(state: SpotifyNowPlaying.State?) { if (state == nowPlaying) return; nowPlaying = state; if (state == null && selection.startsWith("spotify:")) focusNetflix(); invalidate() }
     fun setVacuumBitmap(bitmap: Bitmap?) { vacuumMap = bitmap; vacuumRevision++; invalidate() }
     fun setScreenSaver(enabled: Boolean) { saver = enabled; if (!enabled && tab == Tab.HOME) focusNetflix(); updateDescription(); invalidate() }
@@ -240,8 +240,8 @@ class NativeTvView(context: Context) : View(context) {
         canvas.restoreToCount(saved)
     }
 
-    /** The Christmas saver shows the winter landscape, so photos stay out of it. */
-    private fun photoActive() = (backgroundMode == "photos" || saver && !festive) && photo?.isRecycled == false
+    /** The Christmas saver keeps the winter landscape; drawSaver frames the photo on top of it. */
+    private fun photoActive() = (if (saver) !festive else backgroundMode == "photos") && photo?.isRecycled == false
     private fun drawBackground(canvas: Canvas) {
         if (photoActive()) {
             image(canvas, photo, RectF(0f, 0f, WIDTH, HEIGHT), 0f)
@@ -575,7 +575,7 @@ class NativeTvView(context: Context) : View(context) {
     }
     private fun drawBrandTile(c: Canvas, app: App, r: RectF): Boolean {
         val colors = when (app.id) {
-            NETFLIX -> intArrayOf(Color.rgb(35, 38, 44), Color.rgb(8, 10, 15))
+            HBO_MAX -> intArrayOf(Color.rgb(35, 38, 44), Color.rgb(8, 10, 15))
             "net.cme.voyo.cz.tvapp" -> intArrayOf(Color.rgb(67, 37, 192), Color.rgb(103, 56, 237))
             "cz.prima.tvapp" -> intArrayOf(Color.rgb(243, 45, 114), Color.rgb(236, 34, 102))
             "com.google.android.youtube.tv" -> intArrayOf(Color.rgb(246, 247, 250), Color.rgb(240, 241, 246))
@@ -593,18 +593,15 @@ class NativeTvView(context: Context) : View(context) {
             val logo = RectF(left, r.centerY() - 12f, left + 36f, r.centerY() + 13f); fill(c, logo, Color.rgb(244, 37, 44), 8f)
             paint.color = Color.WHITE; path.reset(); path.moveTo(logo.left + 14f, logo.top + 6f); path.lineTo(logo.left + 25f, logo.centerY()); path.lineTo(logo.left + 14f, logo.bottom - 6f); path.close(); c.drawPath(path, paint)
             paint.color = Color.rgb(23, 25, 29); paint.textSize = 26f; paint.typeface = brandFace; c.drawText("YouTube", left + 44f, r.centerY() + 9f, paint)
-        } else if (app.id !in listOf(NETFLIX, "net.cme.voyo.cz.tvapp", "cz.prima.tvapp", "com.spotify.tv.android", "org.videolan.vlc")) {
+        } else if (app.id !in listOf(HBO_MAX, "net.cme.voyo.cz.tvapp", "cz.prima.tvapp", "com.spotify.tv.android", "org.videolan.vlc")) {
             val glyph = when (app.id) { "com.tcl.gallery" -> "photo"; "com.tcl.browser" -> "compass"; "com.tcl.ui_mediaCenter" -> "play"; "flar2.homebutton" -> "remote"; else -> "play" }
             icon(c, glyph, r.centerX() - 14f, r.centerY() - 33f, 28f, Color.WHITE)
             centered(c, app.mark, r.centerX(), r.centerY() + 28f, 23f, Color.WHITE, true)
         } else {
-            val title = when (app.id) { NETFLIX -> "NETFLIX"; "net.cme.voyo.cz.tvapp" -> "oneplay"; "cz.prima.tvapp" -> "prima+"; "com.spotify.tv.android" -> "Spotify"; else -> "VLC" }
-            paint.color = when (app.id) { NETFLIX -> Color.rgb(237, 24, 40); "com.spotify.tv.android" -> Color.rgb(68, 220, 130); else -> Color.WHITE }
-            paint.typeface = if (app.id == NETFLIX) netflixFace else brandFace; paint.textSize = if (app.id == NETFLIX) 28f else 29f
-            if (app.id == NETFLIX) {
-                val gap = 1.1f; val total = paint.measureText(title) + gap * (title.length - 1); var x = r.centerX() - total / 2f
-                title.forEach { letter -> val glyph = letter.toString(); c.drawText(glyph, x, r.centerY() + 10f, paint); x += paint.measureText(glyph) + gap }
-            } else c.drawText(title, r.centerX() - paint.measureText(title) / 2f, r.centerY() + 10f, paint)
+            val title = when (app.id) { HBO_MAX -> "HBO Max"; "net.cme.voyo.cz.tvapp" -> "oneplay"; "cz.prima.tvapp" -> "prima+"; "com.spotify.tv.android" -> "Spotify"; else -> "VLC" }
+            paint.color = if (app.id == "com.spotify.tv.android") Color.rgb(68, 220, 130) else Color.WHITE
+            paint.typeface = brandFace; paint.textSize = 29f
+            c.drawText(title, r.centerX() - paint.measureText(title) / 2f, r.centerY() + 10f, paint)
         }
         c.restoreToCount(saved)
         paint.shader = null; paint.style = Paint.Style.STROKE; paint.strokeWidth = 1f; paint.color = Color.argb(42, 255, 255, 255); c.drawRoundRect(r, 20f, 20f, paint); paint.style = Paint.Style.FILL
@@ -788,6 +785,7 @@ class NativeTvView(context: Context) : View(context) {
 
     private fun drawSaver(c: Canvas) {
         if (festive) {
+            photo?.takeIf { !it.isRecycled }?.let { drawFestivePhoto(c, it); return }
             centered(c, format(now, "HH:mm"), 720f, 330f, 150f, ink())
             nowPlaying?.let { centered(c, it.title.take(60), 720f, 405f, 30f, ink(), true); centered(c, it.artist.take(80), 720f, 447f, 21f, muted()) }
             return
@@ -795,8 +793,27 @@ class NativeTvView(context: Context) : View(context) {
         text(c, "HA TV Launcher", 60f, 65f, 27f, ink(), 600f, true)
         if (profile?.isRecycled == false) image(c, profile, RectF(60f, 90f, 125f, 155f), 33f)
         centered(c, format(now, "HH:mm"), 720f, 405f, 136f, ink()); centered(c, format(now, "EEEE d. MMMM yyyy"), 720f, 463f, 26f, ink())
+        if (photoActive()) caption(c, 690f, 26f, ink(), 1200f)
         val title = if (live()) "HA · aktualizováno " + timeLabel(dashboard.string("updatedAt")) else "Aktuální stav domu není ověřený"
         centered(c, title, 720f, 742f, 13f, muted()); button(c, "saver:stop", "Zpět na přehled", RectF(1175f, 34f, 1385f, 80f), "saver")
+    }
+    private fun caption(c: Canvas, y: Float, size: Float, color: Int, maxWidth: Float) {
+        paint.textSize = size; paint.typeface = regularFace; val width = min(paint.measureText(photoCaption), maxWidth)
+        text(c, photoCaption, 720f - width / 2f, y, size, color, maxWidth)
+    }
+    /** Whole photo as a white-bordered print, with the clock and music below it. */
+    private fun drawFestivePhoto(c: Canvas, bitmap: Bitmap) {
+        // A caption needs a taller bottom border, taken from the photo's height.
+        val label = if (photoCaption.isBlank()) 0f else 42f
+        val scale = min(1200f / bitmap.width, (600f - label) / bitmap.height); val w = bitmap.width * scale / 2f; val h = bitmap.height * scale / 2f
+        val r = RectF(720f - w, 364f - label / 2f - h, 720f + w, 364f - label / 2f + h); val print = RectF(r.left - 12f, r.top - 12f, r.right + 12f, r.bottom + 12f + label)
+        fill(c, RectF(print.left + 5f, print.top + 8f, print.right + 5f, print.bottom + 8f), Color.argb(70, 0, 0, 0), 8f)
+        fill(c, print, Color.rgb(250, 248, 243), 6f); image(c, bitmap, r, 2f)
+        if (label > 0f) caption(c, r.bottom + 37f, 26f, Color.rgb(45, 48, 54), r.width() - 16f)
+        val music = nowPlaying; val half = if (music == null) 130f else 350f
+        fill(c, RectF(720f - half, 698f, 720f + half, 790f), glass(), 30f)
+        centered(c, format(now, "HH:mm"), if (music == null) 720f else 490f, 768f, 68f, ink())
+        music?.let { text(c, it.title, 630f, 739f, 24f, ink(), 410f, true); text(c, it.artist, 630f, 770f, 18f, muted(), 410f) }
     }
     private fun pager(c: Canvas, kind: String, page: Int, pages: Int, y: Float) {
         if (pages <= 1) return
@@ -852,7 +869,7 @@ class NativeTvView(context: Context) : View(context) {
             }
             select(next); return
         }
-        if (key == KeyEvent.KEYCODE_DPAD_DOWN && current.row == "header") { val target = targets.find { it.action == "app:$NETFLIX" } ?: targets.firstOrNull { it.row.startsWith("apps") }; if (target != null) { select(target); return } }
+        if (key == KeyEvent.KEYCODE_DPAD_DOWN && current.row == "header") { val target = targets.find { it.action == "app:$DEFAULT_FOCUS" } ?: targets.firstOrNull { it.row.startsWith("apps") }; if (target != null) { select(target); return } }
         if (key == KeyEvent.KEYCODE_DPAD_DOWN && current.row == "header" && tab == Tab.HOUSEHOLD) {
             targets.find { it.action == "household:$householdSection" }?.let { select(it); return }
         }
@@ -1043,14 +1060,14 @@ class NativeTvView(context: Context) : View(context) {
     override fun onDetachedFromWindow() { cancelAnimations(); if (Build.VERSION.SDK_INT >= 29) displayLists?.clear(); super.onDetachedFromWindow() }
 
     companion object {
-        const val WIDTH = 1440f; const val HEIGHT = 810f; const val NETFLIX = "com.netflix.ninja"
+        const val WIDTH = 1440f; const val HEIGHT = 810f; const val HBO_MAX = "com.wbd.stream"
         /** App focused on the home tab; OnePlay is the household's main TV app. */
         const val DEFAULT_FOCUS = "net.cme.voyo.cz.tvapp"
         private fun darken(color: Int): Int = Color.rgb((Color.red(color) * .65).toInt(), (Color.green(color) * .65).toInt(), (Color.blue(color) * .65).toInt())
         private val APPS = listOf(
             // Home row order: the first four are the family's picks.
             App("net.cme.voyo.cz.tvapp", "Oneplay", "oneplay", Color.rgb(88, 42, 115)), App("com.spotify.tv.android", "Spotify", "Spotify", Color.rgb(47, 99, 75)), App("com.google.android.youtube.tv", "YouTube", "YouTube", Color.rgb(153, 44, 48)), App("cz.ceskatelevize.ivysilani.tvapp", "iVysílání", "iVysílání", Color.rgb(36, 72, 140)),
-            App(NETFLIX, "Netflix", "NETFLIX", Color.rgb(79, 14, 27)), App("cz.prima.tvapp", "prima+", "prima+", Color.rgb(42, 94, 85)), App("org.videolan.vlc", "VLC", "VLC", Color.rgb(152, 100, 42)), App("com.google.android.youtube.tvmusic", "YouTube Music", "Music", Color.rgb(141, 50, 61)),
+            App(HBO_MAX, "HBO Max", "HBO Max", Color.rgb(35, 38, 44)), App("cz.prima.tvapp", "prima+", "prima+", Color.rgb(42, 94, 85)), App("org.videolan.vlc", "VLC", "VLC", Color.rgb(152, 100, 42)), App("com.google.android.youtube.tvmusic", "YouTube Music", "Music", Color.rgb(141, 50, 61)),
             App("com.google.android.youtube.tvkids", "YouTube Kids", "Kids", Color.rgb(150, 58, 69)), App("com.tcl.ui_mediaCenter", "Centrum médií", "Média", Color.rgb(83, 80, 112)), App("com.tcl.browser", "Prohlížeč", "Web", Color.rgb(53, 99, 121)), App("com.tcl.gallery", "Galerie", "Fotky", Color.rgb(78, 109, 88)),
             App("flar2.homebutton", "Button Mapper", "Ovladač", Color.rgb(92, 102, 121))
         )

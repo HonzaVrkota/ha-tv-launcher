@@ -16,13 +16,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const WEBP = Buffer.from('5249464614000000574542505650384c080000002f00000000000000', 'hex');
 const filename = (data, extension = '.jpg') => `${createHash('sha256').update(data).digest('hex')}${extension}`;
 
-async function fixture(t, { mode = 'live', photoDirectory } = {}) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'domov-photo-upload-'));
+async function fixture(t, { mode = 'live', photoDirectory, root: existing, photoCaptionsStorePath } = {}) {
+  const root = existing || await mkdtemp(path.join(os.tmpdir(), 'domov-photo-upload-'));
   const env = { PORT: '4317', TV_CLIENT_TOKEN: CODE,
     ...(mode !== 'demo' ? { HA_URL: 'http://ha.invalid' } : {}),
     ...(mode === 'live' ? { HA_TOKEN: 'test-only-token' } : {}),
     ...(photoDirectory ? { PHOTO_DIR: path.join(root, photoDirectory) } : {}) };
-  const bridge = await createBridge({ root, env, config: {}, ha: {}, websocketClass: null });
+  const bridge = await createBridge({ root, env, config: {}, ha: {}, websocketClass: null, photoCaptionsStorePath });
   await new Promise(resolve => bridge.server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { await bridge.close(); await rm(root, { recursive: true, force: true }); });
   const request = (route, { body, method = 'GET', headers = {}, chunked = false } = {}) => new Promise((resolve, reject) => {
@@ -139,4 +139,33 @@ test('an existing conflicting file is rejected and never replaced', async t => {
   const conflict = path.join(f.photos, filename(JPEG)); await writeFile(conflict, Buffer.alloc(JPEG.length, 42), { mode: 0o600 });
   assert.equal((await f.upload()).status, 409);
   assert.deepEqual(await readFile(conflict), Buffer.alloc(JPEG.length, 42));
+});
+
+test('captions and deletion need the paired cookie and Origin, and touch only the chosen photo', async t => {
+  const f = await fixture(t);
+  const { photo } = (await f.upload()).json(), other = (await f.upload(PNG, 'image/png')).json().photo;
+  const edit = (method, body, headers = {}, id = photo.id) => f.request(`/api/photos/${id}`, { method, headers: { Cookie: f.cookie, Origin: ORIGIN, 'Content-Type': 'application/json', ...headers }, body: body && JSON.stringify(body) });
+  const list = async () => (await f.request('/api/photos', { headers: { Cookie: f.cookie } })).json();
+  for (const [method, body] of [['PUT', { caption: 'x' }], ['DELETE']]) {
+    assert.equal((await edit(method, body, { Cookie: '' })).status, 401);
+    assert.equal((await edit(method, body, { Origin: 'https://evil.invalid' })).status, 403);
+    assert.equal((await edit(method, body, {}, 'a'.repeat(24))).status, 404);
+  }
+  for (const body of [{}, { caption: 1 }, { caption: 'x'.repeat(121) }, { caption: 'a\nb' }, { caption: 'a', file: 'b' }]) assert.equal((await edit('PUT', body)).status, 400);
+  assert.equal((await edit('PUT', { caption: ' Vánoce 2024 – děda ' })).status, 200);
+  assert.equal((await list()).find(item => item.id === photo.id).caption, 'Vánoce 2024 – děda');
+  assert.equal((await edit('PUT', { caption: '' })).status, 200);
+  assert.equal('caption' in (await list()).find(item => item.id === photo.id), false);
+  await edit('PUT', { caption: 'pryč' });
+  assert.equal((await edit('DELETE')).status, 200);
+  assert.deepEqual(await list(), [other]); assert.deepEqual(await readdir(f.photos), [filename(PNG, '.png')]);
+  await f.upload(); assert.equal('caption' in (await list()).find(item => item.id === photo.id), false);
+});
+
+test('captions survive a bridge restart', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'domov-photo-captions-')), photoCaptionsStorePath = path.join(root, 'state', 'captions.json');
+  const first = await fixture(t, { root, photoCaptionsStorePath }), { photo } = (await first.upload()).json();
+  assert.equal((await first.request(`/api/photos/${photo.id}`, { method: 'PUT', headers: { Cookie: first.cookie, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: '{"caption":"Štědrý den"}' })).status, 200);
+  const second = await fixture(t, { root, photoCaptionsStorePath });
+  assert.deepEqual((await second.request('/api/photos', { headers: { Cookie: second.cookie } })).json(), [{ ...photo, caption: 'Štědrý den' }]);
 });

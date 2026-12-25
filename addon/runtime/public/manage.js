@@ -41,6 +41,11 @@ export function photoPath(value) {
   return typeof value === 'string' && /^\/api\/photos\/[a-f0-9]{24}\/file$/.test(value) ? value : null;
 }
 
+function photoRoute(id) {
+  if (!/^[a-f0-9]{24}$/.test(id)) throw new ManageError(400);
+  return `/api/photos/${id}`;
+}
+
 /** Fixed same-origin routes only. The one-time code is neither cached nor put in a URL. */
 export function createManageApi(fetchImpl = globalThis.fetch) {
   async function request(path, { method = 'GET', body, raw = false } = {}) {
@@ -66,6 +71,8 @@ export function createManageApi(fetchImpl = globalThis.fetch) {
     saveSettings(patch) { if (!validSettingsPatch(patch)) return Promise.reject(new ManageError(400)); return request('/api/client-settings', { method: 'PUT', body: patch }); },
     photos: () => request('/api/photos'),
     upload(file) { if (!validPhoto(file)) return Promise.reject(new ManageError(file?.size > PHOTO_LIMIT ? 413 : 415)); return request('/api/photos/upload', { method: 'POST', body: file, raw: true }); },
+    saveCaption(id, caption) { return request(photoRoute(id), { method: 'PUT', body: { caption } }); },
+    deletePhoto(id) { return request(photoRoute(id), { method: 'DELETE' }); },
     timeline: () => request('/api/timeline?limit=12'),
     logout: () => request('/api/logout', { method: 'POST', body: {} }),
   };
@@ -75,6 +82,7 @@ function errorText(error, pairing = false) {
   if (error?.status === 401) return pairing ? 'Kód není správný nebo už vypršel. Na televizi si zobraz nový kód.' : 'Připojení už neplatí. Propoj telefon novým kódem z televize.';
   if (error?.status === 403) return 'Otevři tuto stránku z domácí adresy uvedené na televizi.';
   if (error?.status === 429) return 'Příliš mnoho pokusů. Zkus to znovu za 10 minut.';
+  if (error?.status === 404) return 'Fotografie už v knihovně není. Obnov stránku.';
   if (error?.status === 413) return 'Fotografie smí mít nejvýše 12 MiB.';
   if (error?.status === 415) return 'Vyber JPEG, PNG nebo WebP. Fotografii HEIC nejprve ulož jako JPEG.';
   if (error?.status === 400) return 'Zkontroluj zadané hodnoty a zkus to znovu.';
@@ -92,7 +100,7 @@ export function initializeManage(document, api = createManageApi()) {
   function showPair(message = '') {
     state.authenticated = false; state.baseline = null; state.dirty = false; state.live = false; state.photos = [];
     byId('settings-screen').hidden = true; byId('pair-screen').hidden = false; pairInput.value = ''; byId('pair-button').disabled = true;
-    byId('photo-image').removeAttribute('src'); byId('photo-preview').hidden = true; byId('timeline-list').replaceChildren();
+    byId('photo-gallery').replaceChildren(); byId('timeline-list').replaceChildren();
     connection('Čeká na propojení'); previewTheme('auto'); notice('pair-notice', message, Boolean(message));
   }
   function readForm() {
@@ -117,16 +125,37 @@ export function initializeManage(document, api = createManageApi()) {
     updateDirty();
   }
   function expired(error) { if (error?.status !== 401) return false; showPair(errorText(error)); return true; }
+  function countPhotos() {
+    const count = state.photos.length;
+    byId('photo-count').textContent = `V knihovně: ${count} ${count > 0 && count < 5 ? 'fotografie' : 'fotografií'}.`;
+  }
+  function photoCard({ id, url, caption }, index) {
+    const card = document.createElement('figure'), image = document.createElement('img'), input = document.createElement('input'), remove = document.createElement('button');
+    let saved = String(caption || '');
+    image.loading = 'lazy'; image.decoding = 'async'; image.alt = saved || `Fotografie ${index + 1}`; image.src = url;
+    input.type = 'text'; input.maxLength = 120; input.placeholder = 'Přidat popisek'; input.value = saved; input.ariaLabel = `Popisek fotografie ${index + 1}`;
+    remove.type = 'button'; remove.className = 'subtle-button'; remove.textContent = 'Smazat'; remove.ariaLabel = `Smazat fotografii ${index + 1}`;
+    input.disabled = remove.disabled = !state.live;
+    // Fires on Enter and when leaving the field, only after a real edit.
+    input.addEventListener('change', async () => {
+      const text = input.value.trim();
+      try { await api.saveCaption(id, text); saved = text; image.alt = text || `Fotografie ${index + 1}`; notice('photo-notice', 'Popisek je uložený.'); }
+      catch (error) { if (!expired(error)) notice('photo-notice', `Popisek se neuložil. ${errorText(error)}`, true); }
+    });
+    remove.addEventListener('click', async () => {
+      if (!globalThis.confirm(`Opravdu smazat ${saved ? `fotografii „${saved}“` : 'tuto fotografii'} z knihovny? Nejde to vrátit.`)) return;
+      remove.disabled = true;
+      try { await api.deletePhoto(id); card.remove(); state.photos = state.photos.filter(photo => photo.id !== id); countPhotos(); notice('photo-notice', 'Fotografie je smazaná.'); }
+      catch (error) { remove.disabled = false; if (!expired(error)) notice('photo-notice', errorText(error), true); }
+    });
+    card.append(image, input, remove); return card;
+  }
   async function loadPhotos() {
     try {
       const result = await api.photos(); if (!state.authenticated) return;
       if (!Array.isArray(result)) throw new ManageError(502);
-      state.photos = result.slice(0, 1000).map(item => photoPath(item?.url)).filter(Boolean);
-      byId('photo-count').textContent = `V knihovně: ${state.photos.length} ${state.photos.length === 1 ? 'fotografie' : state.photos.length > 1 && state.photos.length < 5 ? 'fotografie' : 'fotografií'}.`;
-      const select = byId('photo-select'), old = select.value; select.replaceChildren();
-      const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Vyber fotografii'; select.append(placeholder);
-      state.photos.forEach((path, index) => { const option = document.createElement('option'); option.value = path; option.textContent = `Fotografie ${index + 1}`; select.append(option); });
-      select.disabled = !state.photos.length; if (state.photos.includes(old)) select.value = old;
+      state.photos = result.slice(0, 1000).filter(item => photoPath(item?.url) === `/api/photos/${item.id}/file`);
+      countPhotos(); byId('photo-gallery').replaceChildren(...state.photos.map(photoCard));
     } catch (error) { if (!expired(error)) byId('photo-count').textContent = 'Knihovnu se zatím nepodařilo načíst.'; }
   }
   async function refresh() {
@@ -177,14 +206,6 @@ export function initializeManage(document, api = createManageApi()) {
       notice('photo-notice', `Hotovo. ${uploaded === 1 ? 'Fotografie je připravená' : `Všech ${uploaded} fotografií je připraveno`} pro pozadí a spořič.`); await loadPhotos();
     } catch (error) { if (!expired(error)) notice('photo-notice', `${uploaded ? `Nahráno ${uploaded} z ${files.length}. ` : ''}${errorText(error)}`, true); }
     finally { state.uploading = false; event.target.value = ''; byId('photo-files').disabled = !state.live; byId('photo-files').closest('.photos-panel').dataset.busy = String(!state.live); }
-  });
-  byId('photo-select').addEventListener('change', event => {
-    const path = photoPath(event.target.value), image = byId('photo-image');
-    if (path && state.photos.includes(path) && state.authenticated) { image.src = path; byId('photo-preview').hidden = false; }
-    else { image.removeAttribute('src'); byId('photo-preview').hidden = true; }
-  });
-  byId('photo-library').addEventListener('toggle', event => {
-    if (!event.target.open) { byId('photo-image').removeAttribute('src'); byId('photo-preview').hidden = true; byId('photo-select').value = ''; }
   });
   let timelineBusy = false;
   async function loadTimeline() {
