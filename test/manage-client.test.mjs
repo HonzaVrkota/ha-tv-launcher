@@ -92,9 +92,11 @@ async function domFixture() {
     addEventListener(type, handler) { this.listeners.set(type, handler); }
     removeEventListener(type) { this.listeners.delete(type); }
     async emit(type, target = this) { await this.listeners.get(type)?.({ target, preventDefault() {} }); }
-    replaceChildren(...children) { this.children = children; }
-    append(...children) { this.children.push(...children); }
-    remove() { this.removed = true; }
+    replaceChildren(...children) { this.children = []; this.append(...children); }
+    append(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
+    remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
+    before(node) { node.remove(); this.parent.children.splice(this.parent.children.indexOf(this), 0, node); }
+    after(node) { node.remove(); this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, node); }
     removeAttribute(name) { delete this[name]; }
     focus() { this.focused = true; }
   }
@@ -155,9 +157,9 @@ test('gallery shows every photo, saves its caption and deletes only after confir
   const original = globalThis.confirm; let answer = false; globalThis.confirm = () => answer; t.after(() => { globalThis.confirm = original; });
   const screen = initializeManage(dom.document, api); t.after(() => screen.destroy()); await screen.ready;
   const cards = dom.elements.get('photo-gallery').children; assert.equal(cards.length, 1);
-  const [image, input, remove] = cards[0].children; assert.equal(image.src, photo.url); assert.equal(input.value, 'Vánoce');
+  const [image, input, actions] = cards[0].children, remove = actions.children[2]; assert.equal(image.src, photo.url); assert.equal(input.value, 'Vánoce');
   input.value = ' Děda '; await input.emit('change'); await remove.emit('click'); assert.deepEqual(calls, [['caption', id, 'Děda']]);
-  answer = true; await remove.emit('click'); assert.deepEqual(calls.at(-1), ['delete', id]); assert.equal(cards[0].removed, true);
+  answer = true; await remove.emit('click'); assert.deepEqual(calls.at(-1), ['delete', id]); assert.equal(cards.length, 0);
   assert.match(dom.elements.get('photo-count').textContent, /0 fotografií/);
 });
 
@@ -165,4 +167,16 @@ test('photo edits use only opaque library ids', async () => {
   const f = fixture(), id = 'a'.repeat(24); await f.api.saveCaption(id, 'Děda'); await f.api.deletePhoto(id);
   assert.deepEqual(f.calls.map(call => [call.path, call.method]), [[`/api/photos/${id}`, 'PUT'], [`/api/photos/${id}`, 'DELETE']]);
   assert.throws(() => f.api.deletePhoto('../settings'), ManageError);
+});
+
+test('moving a photo saves the whole new order and restores the server order on failure', async t => {
+  const dom = await domFixture(), saved = [], ids = ['a', 'b', 'c'].map(letter => letter.repeat(24)); let fail = false;
+  const api = { bootstrap: async () => ({ authenticated: true, mode: 'live', clientSettings: { version: 1, settings: SETTINGS, persistent: true } }),
+    photos: async () => (saved.at(-1) || ids).map(id => ({ id, url: `/api/photos/${id}/file` })), savePhotoOrder: async order => { if (fail) throw new ManageError(); saved.push(order); } };
+  const screen = initializeManage(dom.document, api); t.after(() => screen.destroy()); await screen.ready;
+  const gallery = dom.elements.get('photo-gallery'), buttons = index => gallery.children[index].children[2].children, shown = () => gallery.children.map(card => card.children[0].src[12]);
+  assert.equal(buttons(0)[0].disabled, true); assert.equal(buttons(2)[1].disabled, true); assert.equal(buttons(1)[0].disabled, false);
+  await buttons(2)[0].emit('click'); assert.deepEqual(shown(), ['a', 'c', 'b']); assert.deepEqual(saved, [[ids[0], ids[2], ids[1]]]);
+  await buttons(0)[1].emit('click'); assert.deepEqual(shown(), ['c', 'a', 'b']); assert.equal(buttons(0)[0].disabled, true); assert.equal(buttons(1)[0].disabled, false);
+  fail = true; await buttons(0)[1].emit('click'); assert.deepEqual(shown(), ['c', 'a', 'b']); assert.match(dom.elements.get('photo-notice').textContent, /neuložilo/);
 });

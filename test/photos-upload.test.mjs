@@ -169,3 +169,14 @@ test('captions survive a bridge restart', async t => {
   const second = await fixture(t, { root, photoCaptionsStorePath });
   assert.deepEqual((await second.request('/api/photos', { headers: { Cookie: second.cookie } })).json(), [{ ...photo, caption: 'Štědrý den' }]);
 });
+
+test('saved order drives the listing; new uploads go last and invalid orders are refused', async t => {
+  const f = await fixture(t), add = async (...args) => (await f.upload(...args)).json().photo.id;
+  const ids = [await add(), await add(PNG, 'image/png')];
+  const order = (body, headers = {}) => f.request('/api/photos/order', { method: 'PUT', headers: { Cookie: f.cookie, Origin: ORIGIN, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const list = async () => (await f.request('/api/photos', { headers: { Cookie: f.cookie } })).json().map(photo => photo.id);
+  assert.equal((await order({ ids }, { Cookie: '' })).status, 401); assert.equal((await order({ ids }, { Origin: 'https://evil.invalid' })).status, 403);
+  for (const body of [{}, { ids: 'x' }, { ids: ['../x'] }, { ids: [ids[0], ids[0]] }, { ids, extra: 1 }]) assert.equal((await order(body)).status, 400);
+  for (const next of [ids, [...ids].reverse()]) { assert.equal((await order({ ids: next })).status, 200); assert.deepEqual(await list(), next); }
+  const added = await add(WEBP, 'image/webp'); assert.deepEqual(await list(), [ids[1], ids[0], added]);
+});

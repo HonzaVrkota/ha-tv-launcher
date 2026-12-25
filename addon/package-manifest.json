@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T09:50:05.312Z",
+  "generatedAt": "2026-12-25T09:56:03.079Z",
   "privateDataIncluded": false,
   "files": [
     {
       "path": "runtime/server.mjs",
-      "bytes": 67630,
-      "sha256": "b95840c030ec6134dd98be7b5d6baee8bfa8633dfab075f8af1d8ce08a5408ee"
+      "bytes": 68228,
+      "sha256": "af8b7ed6d52164196203fd3189562148ab4fe22be901c2aed1cf8b1947f16c69"
     },
     {
       "path": "runtime/package.json",
@@ -130,8 +130,8 @@
     },
     {
       "path": "runtime/public/manage.css",
-      "bytes": 10862,
-      "sha256": "94d931e06fb69a338095e17cc69fc9a6ec07727dd7611c1b5f1f8546989e5c5e"
+      "bytes": 10937,
+      "sha256": "9a8728d378fc35767a0b9dfe128d87bf3f5b868f6e45be07eede04e4ae213b5a"
     },
     {
       "path": "runtime/public/manage.html",
@@ -140,8 +140,8 @@
     },
     {
       "path": "runtime/public/manage.js",
-      "bytes": 18067,
-      "sha256": "d8f147f5a21bab1366a1946c99332a424ea6f0b12b45e5ed5526fcb6fb31dcdb"
+      "bytes": 19898,
+      "sha256": "61b1dcbf693c4fc1d867b51541436fcdcbd7410855ec1fe064104cbb76e3220c"
     },
     {
       "path": "runtime/public/navigation-sound.js",
@@ -300,8 +300,8 @@
     },
     {
       "path": "runtime/lib/photo-captions.mjs",
-      "bytes": 1322,
-      "sha256": "511c809b3d31fcebead0ecd925dc38f7684fcf8a5da802ac09dba52b8332b002"
+      "bytes": 2266,
+      "sha256": "b2a8a326c302c3497987afb0de9a5943beac4bb8908f4f8edd12312a0e143858"
     },
     {
       "path": "runtime/lib/power-updates.mjs",
@@ -366,7 +366,7 @@
     {
       "path": "config.yaml",
       "bytes": 925,
-      "sha256": "b11fa001d2773813e2fb1ecd640f7ab2107f9649e27c3cb699ee4a4da3b93c86"
+      "sha256": "d23a03d922345aacdcf7fb59261fa7905ad3d80d2958c2be479c72008d3a6eae"
     }
   ]
 }

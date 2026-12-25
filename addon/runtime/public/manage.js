@@ -72,6 +72,7 @@ export function createManageApi(fetchImpl = globalThis.fetch) {
     photos: () => request('/api/photos'),
     upload(file) { if (!validPhoto(file)) return Promise.reject(new ManageError(file?.size > PHOTO_LIMIT ? 413 : 415)); return request('/api/photos/upload', { method: 'POST', body: file, raw: true }); },
     saveCaption(id, caption) { return request(photoRoute(id), { method: 'PUT', body: { caption } }); },
+    savePhotoOrder: ids => request('/api/photos/order', { method: 'PUT', body: { ids } }),
     deletePhoto(id) { return request(photoRoute(id), { method: 'DELETE' }); },
     timeline: () => request('/api/timeline?limit=12'),
     logout: () => request('/api/logout', { method: 'POST', body: {} }),
@@ -129,33 +130,53 @@ export function initializeManage(document, api = createManageApi()) {
     const count = state.photos.length;
     byId('photo-count').textContent = `V knihovně: ${count} ${count > 0 && count < 5 ? 'fotografie' : 'fotografií'}.`;
   }
-  function photoCard({ id, url, caption }, index) {
-    const card = document.createElement('figure'), image = document.createElement('img'), input = document.createElement('input'), remove = document.createElement('button');
+  /** Positions change after a move or deletion; labels and the end buttons follow. */
+  function renumberPhotos() { const cards = [...byId('photo-gallery').children]; cards.forEach((card, index) => card.renumber(index, cards.length)); }
+  async function movePhoto(id, card, step) {
+    const from = state.photos.findIndex(photo => photo.id === id), to = from + step;
+    if (state.ordering || to < 0 || to >= state.photos.length) return;
+    state.ordering = true;
+    // Move the neighbour, so the pressed button keeps focus.
+    const neighbour = byId('photo-gallery').children[to]; if (step < 0) card.after(neighbour); else card.before(neighbour);
+    [state.photos[from], state.photos[to]] = [state.photos[to], state.photos[from]]; renumberPhotos();
+    try { await api.savePhotoOrder(state.photos.map(photo => photo.id)); notice('photo-notice', 'Pořadí je uložené.'); }
+    catch (error) { if (!expired(error)) { notice('photo-notice', `Pořadí se neuložilo. ${errorText(error)}`, true); await loadPhotos(); } }
+    finally { state.ordering = false; }
+  }
+  function photoCard({ id, url, caption }) {
+    const card = document.createElement('figure'), image = document.createElement('img'), input = document.createElement('input'), actions = document.createElement('div');
+    const [earlier, later, remove] = ['←', '→', 'Smazat'].map(text => { const button = document.createElement('button'); button.type = 'button'; button.className = 'subtle-button'; button.textContent = text; return button; });
     let saved = String(caption || '');
-    image.loading = 'lazy'; image.decoding = 'async'; image.alt = saved || `Fotografie ${index + 1}`; image.src = url;
-    input.type = 'text'; input.maxLength = 120; input.placeholder = 'Přidat popisek'; input.value = saved; input.ariaLabel = `Popisek fotografie ${index + 1}`;
-    remove.type = 'button'; remove.className = 'subtle-button'; remove.textContent = 'Smazat'; remove.ariaLabel = `Smazat fotografii ${index + 1}`;
+    image.loading = 'lazy'; image.decoding = 'async'; image.src = url;
+    input.type = 'text'; input.maxLength = 120; input.placeholder = 'Přidat popisek'; input.value = saved;
+    actions.className = 'photo-actions'; remove.dataset.danger = 'true';
+    card.renumber = (index, count) => {
+      image.alt = saved || `Fotografie ${index + 1}`; input.ariaLabel = `Popisek fotografie ${index + 1}`; remove.ariaLabel = `Smazat fotografii ${index + 1}`;
+      earlier.ariaLabel = `Posunout fotografii ${index + 1} dopředu`; later.ariaLabel = `Posunout fotografii ${index + 1} dozadu`;
+      earlier.disabled = !state.live || index === 0; later.disabled = !state.live || index === count - 1;
+    };
+    earlier.addEventListener('click', () => movePhoto(id, card, -1)); later.addEventListener('click', () => movePhoto(id, card, 1));
     input.disabled = remove.disabled = !state.live;
     // Fires on Enter and when leaving the field, only after a real edit.
     input.addEventListener('change', async () => {
       const text = input.value.trim();
-      try { await api.saveCaption(id, text); saved = text; image.alt = text || `Fotografie ${index + 1}`; notice('photo-notice', 'Popisek je uložený.'); }
+      try { await api.saveCaption(id, text); saved = text; renumberPhotos(); notice('photo-notice', 'Popisek je uložený.'); }
       catch (error) { if (!expired(error)) notice('photo-notice', `Popisek se neuložil. ${errorText(error)}`, true); }
     });
     remove.addEventListener('click', async () => {
       if (!globalThis.confirm(`Opravdu smazat ${saved ? `fotografii „${saved}“` : 'tuto fotografii'} z knihovny? Nejde to vrátit.`)) return;
       remove.disabled = true;
-      try { await api.deletePhoto(id); card.remove(); state.photos = state.photos.filter(photo => photo.id !== id); countPhotos(); notice('photo-notice', 'Fotografie je smazaná.'); }
+      try { await api.deletePhoto(id); card.remove(); state.photos = state.photos.filter(photo => photo.id !== id); countPhotos(); renumberPhotos(); notice('photo-notice', 'Fotografie je smazaná.'); }
       catch (error) { remove.disabled = false; if (!expired(error)) notice('photo-notice', errorText(error), true); }
     });
-    card.append(image, input, remove); return card;
+    actions.append(earlier, later, remove); card.append(image, input, actions); return card;
   }
   async function loadPhotos() {
     try {
       const result = await api.photos(); if (!state.authenticated) return;
       if (!Array.isArray(result)) throw new ManageError(502);
       state.photos = result.slice(0, 1000).filter(item => photoPath(item?.url) === `/api/photos/${item.id}/file`);
-      countPhotos(); byId('photo-gallery').replaceChildren(...state.photos.map(photoCard));
+      countPhotos(); byId('photo-gallery').replaceChildren(...state.photos.map(photoCard)); renumberPhotos();
     } catch (error) { if (!expired(error)) byId('photo-count').textContent = 'Knihovnu se zatím nepodařilo načíst.'; }
   }
   async function refresh() {

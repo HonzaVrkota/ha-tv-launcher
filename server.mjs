@@ -20,7 +20,7 @@ import { createNotificationRetries } from './lib/notification-retries.mjs';
 import { normalizeDomesticPanel } from './lib/domestic-panel.mjs';
 import { createCameraSnapshots } from './lib/camera-snapshots.mjs';
 import { createClientSettings } from './lib/client-settings.mjs';
-import { createPhotoCaptions, validPhotoCaption } from './lib/photo-captions.mjs';
+import { createPhotoCaptions, validPhotoCaption, validPhotoOrder } from './lib/photo-captions.mjs';
 import { createHouseTimeline } from './lib/house-timeline.mjs';
 import { createMobilePairing } from './lib/mobile-pairing.mjs';
 import { createHomeControls } from './lib/home-controls.mjs';
@@ -735,10 +735,18 @@ export async function createBridge(options = {}) {
         // Demo never exposes private family photographs even if a directory exists.
         if (mode === 'demo') return sendJson(res, 200, []);
         requireAuth(req);
-        return sendJson(res, 200, (await photoFiles()).map(file => {
+        return sendJson(res, 200, photoCaptions.sort(await photoFiles()).map(file => {
           const caption = photoCaptions.get(file.id);
           return { id: file.id, url: `/api/photos/${file.id}/file`, ...(caption ? { caption } : {}) };
         }));
+      }
+      if (req.method === 'PUT' && pathname === '/api/photos/order') {
+        requireAuth(req); requireOrigin(req);
+        if (mode !== 'live') throw new HttpError(503, 'Fotografie lze upravovat až po propojení domácího mostu.');
+        const body = await readJsonBody(req, 65536);
+        if (Object.keys(body).length !== 1 || !validPhotoOrder(body.ids)) throw new HttpError(400, 'Neplatné pořadí fotografií.');
+        await photoCaptions.reorder(body.ids);
+        return sendJson(res, 200, { ok: true });
       }
       const photoEdit = /^\/api\/photos\/([a-f0-9]{24})$/.exec(pathname);
       if (photoEdit && ['PUT', 'DELETE'].includes(req.method)) {
@@ -751,7 +759,7 @@ export async function createBridge(options = {}) {
         if (!photo) throw new HttpError(404, 'Fotografie nenalezena.');
         if (!body) await unlink(photo.file).catch(error => { if (error.code !== 'ENOENT') throw error; });
         const caption = body ? body.caption.trim() : '';
-        await photoCaptions.set(id, caption);
+        await (body ? photoCaptions.set(id, caption) : photoCaptions.remove(id));
         return sendJson(res, 200, { ok: true, caption });
       }
       const photoMatch = /^\/api\/photos\/([a-f0-9]{24})\/file$/.exec(pathname);
